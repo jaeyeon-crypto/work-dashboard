@@ -239,6 +239,11 @@ const SIMSA_DSL = `이메일 확인·내용 파악
 리뷰 받기 (대기)
 파일 제출`;
 
+const USUN_DSL = `녹색기술 분류번호 확인
+우선심사신청서 작성
+리뷰 받기 (대기)
+파일 제출`;
+
 /* 예전 기본값 — 사용자가 손대지 않은 경우에만 새 기본값으로 교체 */
 const OLD_JAJIN_DSL_V1 = `이메일 확인·내용 파악
 ? 청구항 검토 요청이 있었나요?
@@ -255,13 +260,14 @@ const OLD_JAJIN_DSL_V1 = `이메일 확인·내용 파악
     자진보정서 작성
     리뷰 받기 (대기)
     파일 제출`;
-const TPL_VERSION = 2;
+const TPL_VERSION = 3;
 
 function seed() {
   return {
     templates: [
       { id: 't-jajin', name: '자진보정/심사청구', dsl: DEFAULT_DSL },
       { id: 't-simsa', name: '심사청구', dsl: SIMSA_DSL },
+      { id: 't-usun', name: '우선심사', dsl: USUN_DSL },
       { id: 't-etc', name: '기타 업무', dsl: '작업하기\n리뷰 받기 (대기)\n마무리' }
     ],
     cases: [], plans: {}, lastBackup: null, tplVersion: TPL_VERSION
@@ -276,6 +282,13 @@ function migrate(d) {
       d.templates.splice(at < 0 ? 0 : at + 1, 0, { id: 't-simsa', name: '심사청구', dsl: SIMSA_DSL });
     }
     d.tplVersion = 2;
+  }
+  if (d.tplVersion < 3) {
+    if (!d.templates.some(t => t.id === 't-usun')) {
+      const etc = d.templates.findIndex(t => t.id === 't-etc');
+      d.templates.splice(etc < 0 ? d.templates.length : etc, 0, { id: 't-usun', name: '우선심사', dsl: USUN_DSL });
+    }
+    d.tplVersion = 3;
   }
   return d;
 }
