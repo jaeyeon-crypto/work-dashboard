@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>업무 대시보드</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#e2e5e9;--line2:#eef0f2;--text:#1c2127;--muted:#6b7480;--accent:#2f6fde;--accent-soft:#e8f0fd;--red:#cf3f37;--red-soft:#fdecea;--orange:#c9741f;--orange-soft:#fdf1e4;--yellow:#a3850a;--yellow-soft:#faf5d8;--green:#2a8f54;--green-soft:#e4f4ea;--purple:#7357cf;--purple-soft:#efebfd;--shadow:0 1px 2px rgba(0,0,0,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--card:#1d2126;--line:#30353c;--line2:#262a30;--text:#e5e8eb;--muted:#99a2ac;--accent:#6e9ef5;--accent-soft:#1f2b40;--red:#f07167;--red-soft:#3a2224;--orange:#f0a35e;--orange-soft:#3a2c1e;--yellow:#e0c552;--yellow-soft:#35301a;--green:#5cc98a;--green-soft:#1c3326;--purple:#a58cf0;--purple-soft:#2a2340;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 11px;white-space:nowrap}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08);color:#fff}
+button.ghost{border-color:transparent;background:transparent;padding:3px 7px;color:var(--muted)}
+button.ghost:hover{color:var(--accent)}
+button.danger:hover{border-color:var(--red);color:var(--red)}
+button.sm{padding:2px 8px;font-size:12.5px}
+input[type=text],input[type=date],input:not([type]),select,textarea{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:5px 8px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+textarea{width:100%;resize:vertical}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header.top h1{font-size:18px;margin:0 8px 0 0}
+header.top .date{color:var(--muted);font-weight:600}
+header.top .sp{flex:1}
+.warnchip{background:var(--orange-soft);color:var(--orange);border-radius:20px;padding:2px 10px;font-size:12.5px;font-weight:600;border:none}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:16px 20px 40px;max-width:1400px;margin:0 auto}
+@media (max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:14px 16px}
+.card>h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card>h2 .cnt{color:var(--muted);font-weight:500;font-size:13px}
+.card>h2 .sp{flex:1}
+.muted{color:var(--muted)}
+.empty{color:var(--muted);padding:14px;border:1px dashed var(--line);border-radius:10px;text-align:center}
+.empty button{margin:6px 4px 0}
+ul.plain{list-style:none;margin:0;padding:0}
+/* today */
+.item{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line2)}
+.item:first-child{border-top:none}
+.item .ord{display:flex;flex-direction:column;align-items:center;min-width:26px}
+.item .num{font-weight:700;color:var(--accent);font-size:15px}
+.item .ord button{padding:0 4px;line-height:1.1;font-size:11px}
+.item .body{flex:1;min-width:0}
+.item .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.item.checked .body{opacity:.5}
+.item.checked .title{text-decoration:line-through}
+.item input[type=checkbox]{width:18px;height:18px;margin-top:3px;accent-color:var(--green)}
+.title{font-weight:600;cursor:pointer}
+.title:hover{color:var(--accent)}
+.no{font-family:Consolas,"D2Coding",monospace;font-size:12.5px;color:var(--muted);margin-right:4px}
+.type{font-size:11.5px;color:var(--purple);background:var(--purple-soft);border-radius:4px;padding:0 6px;margin-left:4px}
+.stepline{margin-top:2px;font-size:13.5px}
+.stepline .cur{font-weight:600}
+.stepline .nx{color:var(--muted)}
+.memo{width:100%;margin-top:6px;font-size:13px;border-style:dashed !important}
+.badge{display:inline-block;font-size:11.5px;border-radius:4px;padding:0 6px;font-weight:600}
+.badge.wait{background:var(--yellow-soft);color:var(--yellow)}
+.badge.dec{background:var(--accent-soft);color:var(--accent)}
+.badge.done{background:var(--green-soft);color:var(--green)}
+.badge.intoday{background:var(--accent-soft);color:var(--accent)}
+.dday{display:inline-block;font-size:12px;font-weight:700;border-radius:5px;padding:0 6px;margin-left:6px;font-family:Consolas,monospace}
+.dday.red{background:var(--red-soft);color:var(--red)}
+.dday.orange{background:var(--orange-soft);color:var(--orange)}
+.dday.yellow{background:var(--yellow-soft);color:var(--yellow)}
+.dday.plain{background:var(--line2);color:var(--muted)}
+.dots{display:flex;gap:3px;margin-top:5px;flex-wrap:wrap}
+.dots i{display:block;width:16px;height:5px;border-radius:3px;background:var(--line)}
+.dots i.d{background:var(--green)}
+.dots i.c{background:var(--accent)}
+.dots i.q{background:transparent;border:1px dashed var(--muted);height:5px}
+.addrow{display:flex;gap:6px;margin-top:10px}
+.addrow input{flex:1}
+.decbox{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+/* board */
+.filters{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.filters input{flex:1;min-width:140px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line2);vertical-align:middle}
+tr:hover td{background:var(--line2)}
+td.nowrap{white-space:nowrap}
+/* side */
+.radar li,.waiting li,.donelist li{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line2)}
+.radar li:first-child,.waiting li:first-child,.donelist li:first-child{border-top:none}
+.radar .t,.waiting .t,.donelist .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.radar .dday{margin-left:0;min-width:52px;text-align:center}
+.waitdays{font-size:12px;font-weight:700;color:var(--yellow);white-space:nowrap}
+.waitdays.hot{color:var(--red)}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+.backupwarn{font-size:12.5px;color:var(--orange)}
+/* modal */
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(780px,calc(100% - 32px));max-height:calc(100vh - 48px);background:var(--card);color:var(--text);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(10,14,20,.45)}
+.mhead{position:sticky;top:0;background:var(--card);display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line);z-index:1}
+.mhead h3{margin:0;font-size:16px;flex:1;min-width:0}
+.mbody{padding:14px 18px 18px}
+.mbody h4{margin:16px 0 8px;font-size:13.5px}
+.mbody h4:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.grid label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.grid label input,.grid label select{color:var(--text)}
+ol.stepper{list-style:none;margin:0;padding:0;position:relative}
+ol.stepper li{display:flex;gap:10px;align-items:flex-start;padding:5px 0}
+ol.stepper .mk{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:700;border:2px solid var(--line);color:var(--muted);background:var(--card)}
+ol.stepper li.d .mk{background:var(--green);border-color:var(--green);color:#fff}
+ol.stepper li.c .mk{border-color:var(--accent);color:var(--accent)}
+ol.stepper li.d .nm{color:var(--muted)}
+ol.stepper li.c .nm{font-weight:700}
+ol.stepper li.c{background:var(--accent-soft);border-radius:8px;padding:6px 8px;margin:2px -8px}
+ol.stepper .nm{flex:1;padding-top:1px}
+ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.log{font-size:13px;max-height:200px;overflow:auto;border:1px solid var(--line2);border-radius:8px;padding:6px 10px}
+.log div{padding:2px 0}
+.log .d{color:var(--muted);font-family:Consolas,monospace;font-size:12px;margin-right:8px}
+.mfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.mfoot .sp{flex:1}
+.ptable td{padding:4px}
+.ptable input,.ptable select{width:100%}
+.dup{font-size:11.5px;color:var(--orange)}
+.tree ol{margin:2px 0;padding-left:20px}
+.tree ul{margin:2px 0;padding-left:16px;list-style:none}
+.tpl{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.tpl .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.tpl .row input{flex:1}
+.tpl .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.tpl .cols{grid-template-columns:1fr}}
+.tpl textarea{font-family:Consolas,"D2Coding",monospace;font-size:13px;min-height:260px}
+.tree{font-size:13px;background:var(--line2);border-radius:8px;padding:8px 10px;max-height:300px;overflow:auto}
+.help{font-size:12.5px;color:var(--muted);background:var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:12px}
+.help code{background:var(--card);border-radius:4px;padding:0 4px}
+.evlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line2)}
+.evlist li:first-child{border-top:none}
+.evlist .t{flex:1;min-width:0}
+.donegroup{font-size:13px;padding:3px 0}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>업무 대시보드</h1>
+  <span class="date" id="hdrDate"></span>
+  <span id="hdrWarn"></span>
+  <span class="sp"></span>
+  <button class="primary" data-act="m-new">＋ 새 사건</button>
+  <button data-act="m-paste">붙여넣기로 추가</button>
+  <button data-act="m-evening">🌙 퇴근 정리</button>
+  <button data-act="m-tpl">업무 유형</button>
+  <button data-act="m-backup">백업</button>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>☀️ 오늘 할 일 <span class="cnt" id="todayCnt"></span></h2>
+      <div id="today"></div>
+      <div class="addrow">
+        <input id="todayText" placeholder="사건 외 할 일 추가 (예: 주간회의 자료 준비) — Enter">
+        <button data-act="today-addtext">추가</button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>📂 진행 중인 사건 <span class="cnt" id="boardCnt"></span></h2>
+      <div class="filters">
+        <input id="fSearch" placeholder="분류번호·사건명 검색">
+        <select id="fType"></select>
+        <select id="fState">
+          <option value="">전체 상태</option>
+          <option value="work">내가 할 차례</option>
+          <option value="wait">대기 중</option>
+          <option value="dec">선택 필요</option>
+        </select>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>분류번호</th><th>사건명</th><th>현재 단계</th><th>진행</th><th>마감</th><th></th></tr></thead>
+        <tbody id="board"></tbody>
+      </table></div>
+    </section>
+  </div>
+  <div class="col">
+    <section class="card radar">
+      <h2>⏰ 마감 레이더</h2>
+      <ul class="plain" id="radar"></ul>
+    </section>
+    <section class="card waiting">
+      <h2>⏳ 대기 중 <span class="cnt">다른 사람 차례</span></h2>
+      <ul class="plain" id="waiting"></ul>
+    </section>
+    <section class="card donelist">
+      <details>
+        <summary>✔ 종료된 사건 <span id="doneCnt"></span></summary>
+        <ul class="plain" id="donelist" style="margin-top:8px"></ul>
+      </details>
+    </section>
+  </div>
+</main>
+
+<dialog id="modal"><div id="modalInner"></div></dialog>
+
+<script>
+'use strict';
+/* ========== 유틸 ========== */
+const KEY = 'workdash.v1';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const WD = '일월화수목금토';
+const fmtDate = s => { if (!s) return ''; const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+function nextWorkday(s) { const d = parseYmd(s); do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); return ymd(d); }
+
+/* ========== 업무 유형(단계 템플릿) ==========
+   한 줄 = 한 단계, 끝에 (대기) = 다른 사람 차례
+   ? 질문  = 갈림길,  [선택지] 아래에 들여쓴 단계들 */
+const DEFAULT_DSL = `이메일 확인·내용 파악
+? 청구항 검토 요청이 있었나요?
+  [요청함]
+    청구항 검토
+    보고 메일·보정 청구항 작성
+    리뷰 받기 (대기)
+    메일 발송
+    회신 대기 (대기)
+    자진보정서 작성
+    리뷰 받기 (대기)
+    파일 제출
+  [요청 안 함]
+    자진보정서 작성
+    리뷰 받기 (대기)
+    파일 제출`;
+
+function seed() {
+  return {
+    templates: [
+      { id: 't-jajin', name: '자진보정/심사청구', dsl: DEFAULT_DSL },
+      { id: 't-etc', name: '기타 업무', dsl: '작업하기\n리뷰 받기 (대기)\n마무리' }
+    ],
+    cases: [], plans: {}, lastBackup: null
+  };
+}
+function load() { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('저장에 실패했어요: ' + e.message); } }
+let S = load() || seed();
+
+function parseDSL(text) {
+  const lines = String(text).split(/\r?\n/).map(l => ({ ind: l.match(/^\s*/)[0].replace(/\t/g, '  ').length, t: l.trim() })).filter(l => l.t);
+  let i = 0;
+  const isOpt = t => /^\[.*\]$/.test(t);
+  function block(minInd) {
+    const nodes = [];
+    while (i < lines.length && lines[i].ind >= minInd) {
+      const L = lines[i];
+      if (isOpt(L.t)) break;
+      i++;
+      if (L.t.startsWith('?')) {
+        const d = { decision: L.t.slice(1).trim() || '선택', options: [] };
+        while (i < lines.length && lines[i].ind > L.ind && isOpt(lines[i].t)) {
+          const O = lines[i]; i++;
+          d.options.push({ label: O.t.slice(1, -1).trim(), steps: block(O.ind) });
+        }
+        if (d.options.length) nodes.push(d);
+      } else {
+        const wait = /\(대기\)\s*$/.test(L.t);
+        nodes.push({ name: L.t.replace(/\(대기\)\s*$/, '').trim(), wait });
+      }
+    }
+    return nodes;
+  }
+  const out = block(0);
+  while (i < lines.length) { i++; out.push(...block(0)); } // 남은 줄 방어
+  return out;
+}
+
+/* 선택(choices)을 반영해 사건의 단계를 일렬로 펼친다 */
+function flatten(nodes, choices, prefix = '') {
+  const steps = [];
+  for (let k = 0; k < nodes.length; k++) {
+    const n = nodes[k], key = prefix + k;
+    if (n.decision) {
+      const c = choices[key];
+      if (c == null || !n.options[c]) {
+        steps.push({ decision: n.decision, options: n.options.map(o => o.label), key });
+        return { steps, open: true };
+      }
+      steps.push({ name: `${n.decision} → ${n.options[c].label}`, key, choice: true });
+      const sub = flatten(n.options[c].steps, choices, key + '.' + c + '.');
+      steps.push(...sub.steps);
+      if (sub.open) return { steps, open: true };
+    } else steps.push({ name: n.name, wait: !!n.wait });
+  }
+  return { steps, open: false };
+}
+
+/* ========== 사건 ========== */
+const getCase = id => S.cases.find(c => c.id === id);
+const active = () => S.cases.filter(c => c.status === 'active');
+function info(c) {
+  const f = flatten(c.nodes, c.choices || {});
+  const cur = c.status === 'active' ? f.steps[c.done] || null : null;
+  const next = cur && !cur.decision ? f.steps[c.done + 1] || null : null;
+  return { ...f, cur, next, total: f.open ? null : f.steps.length };
+}
+const isWaiting = c => { const x = info(c); return !!(x.cur && x.cur.wait); };
+function log(c, t) { (c.log = c.log || []).push({ d: today(), t }); }
+function finishIfEnd(c) {
+  const x = info(c);
+  if (!x.open && c.done >= x.steps.length) { c.status = 'done'; c.doneAt = today(); log(c, '사건 종료'); }
+}
+function advance(c) {
+  const x = info(c); if (!x.cur || x.cur.decision) return;
+  log(c, `${x.cur.name} 완료`);
+  c.done++; c.stepAt = today(); finishIfEnd(c);
+}
+function choose(c, idx) {
+  const x = info(c); if (!x.cur || !x.cur.decision) return;
+  c.choices[x.cur.key] = idx;
+  log(c, `${x.cur.decision} → ${x.cur.options[idx]}`);
+  c.done++; c.stepAt = today(); finishIfEnd(c);
+}
+function stepBack(c) {
+  if (c.status === 'done') {
+    c.status = 'active'; c.doneAt = null;
+    const x = info(c);
+    if (!x.open && c.done >= x.steps.length) c.done = x.steps.length - 1;
+    log(c, '다시 진행으로 되돌림'); c.stepAt = today(); return;
+  }
+  if (c.done <= 0) return;
+  c.done--;
+  const s = flatten(c.nodes, c.choices).steps[c.done];
+  if (s && s.choice) delete c.choices[s.key];
+  log(c, `되돌림: ${s ? (s.choice ? '선택 다시 하기' : s.name) : ''}`); c.stepAt = today();
+}
+function newCase({ no, title, typeId, deadline, memo }) {
+  const t = S.templates.find(t => t.id === typeId) || S.templates[0];
+  const c = { id: uid(), no: no || '', title: title || '(제목 없음)', typeId: t.id, typeName: t.name, nodes: parseDSL(t.dsl),
+    choices: {}, done: 0, stepAt: today(), deadline: deadline || '', memo: memo || '', log: [], status: 'active', created: today() };
+  log(c, '사건 등록');
+  S.cases.push(c);
+  return c;
+}
+
+/* ========== 하루 계획 ========== */
+function plan(d, create) { if (!S.plans[d] && create) S.plans[d] = []; return S.plans[d]; }
+const inPlan = (d, caseId) => (S.plans[d] || []).some(p => p.caseId === caseId);
+function addToPlan(d, caseId) { const p = plan(d, true); if (!p.some(x => x.caseId === caseId)) p.push({ id: uid(), caseId, checked: false }); }
+
+/* ========== 공통 조각 ========== */
+function ddayHtml(dl) {
+  if (!dl) return '';
+  const n = daysBetween(today(), dl);
+  const cls = n < 0 ? 'red' : n <= 3 ? 'orange' : n <= 7 ? 'yellow' : 'plain';
+  const lab = n < 0 ? `D+${-n}` : n === 0 ? 'D-Day' : `D-${n}`;
+  return `<span class="dday ${cls}" title="${fmtDate(dl)} 마감">${lab}</span>`;
+}
+function dotsHtml(c, x) {
+  return '<div class="dots">' + x.steps.map((s, i) =>
+    `<i class="${c.status === 'done' || i < c.done ? 'd' : i === c.done ? 'c' : ''}" title="${esc(s.decision || s.name)}"></i>`).join('')
+    + (x.open ? '<i class="q" title="선택에 따라 이후 단계가 정해져요"></i>' : '') + '</div>';
+}
+function progText(c, x) { return c.status === 'done' ? '종료' : `${Math.min(c.done + 1, x.steps.length)}/${x.total ?? '?'}`; }
+function curHtml(c, x) {
+  if (c.status === 'done') return '<span class="badge done">종료</span>';
+  if (!x.cur) return '';
+  if (x.cur.decision) return `<span class="badge dec">선택</span> <span class="cur">${esc(x.cur.decision)}</span>`;
+  return `${x.cur.wait ? '<span class="badge wait">대기</span> ' : ''}<span class="cur">${esc(x.cur.name)}</span>`;
+}
+function actionHtml(c, x) {
+  if (c.status === 'done' || !x.cur) return '';
+  if (x.cur.decision) return '<span class="decbox">' + x.cur.options.map((o, i) =>
+    `<button class="sm" data-act="choose" data-id="${c.id}" data-i="${i}">${esc(o)}</button>`).join('') + '</span>';
+  return `<button class="sm" data-act="adv" data-id="${c.id}" title="현재 단계를 완료하고 다음 단계로">✓ ${x.cur.wait ? '받음' : '단계 완료'}</button>`;
+}
+
+/* ========== 화면 그리기 ========== */
+function renderHeader() {
+  const d = new Date();
+  $('#hdrDate').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+  const t = today();
+  const urgent = active().filter(c => c.deadline && daysBetween(t, c.deadline) <= 3 && !inPlan(t, c.id));
+  let h = '';
+  if (urgent.length) h += `<button class="warnchip" data-act="scroll-radar">⚠ 마감 3일 이내인데 오늘 계획에 없는 사건 ${urgent.length}건</button> `;
+  const bd = S.lastBackup ? daysBetween(S.lastBackup, t) : null;
+  if (S.cases.length && (bd == null || bd >= 7)) h += `<button class="warnchip" data-act="m-backup">💾 백업 ${bd == null ? '한 적 없음' : bd + '일 전'}</button>`;
+  $('#hdrWarn').innerHTML = h;
+}
+
+function renderToday() {
+  const t = today(), p = S.plans[t];
+  let h = '';
+  if (!p || !p.length) {
+    const prev = Object.keys(S.plans).filter(d => d < t && S.plans[d].length).sort().pop();
+    h = `<div class="empty">오늘 계획이 아직 없어요.<br>아래 사건 목록에서 <b>＋오늘</b>을 누르거나, 퇴근할 때 <b>🌙 퇴근 정리</b>로 다음 날 계획을 세워두세요.`
+      + (prev ? `<br><button data-act="carry" data-from="${prev}">${fmtDate(prev)} 계획에서 못 끝낸 일 가져오기</button>` : '') + '</div>';
+    $('#todayCnt').textContent = '';
+  } else {
+    const doneN = p.filter(x => x.checked).length;
+    $('#todayCnt').textContent = `${doneN}/${p.length} 끝냄`;
+    h = '<ul class="plain">' + p.map((it, i) => {
+      const ord = `<div class="ord"><button class="ghost" data-act="p-up" data-i="${i}" title="위로">▲</button><span class="num">${i + 1}</span><button class="ghost" data-act="p-down" data-i="${i}" title="아래로">▼</button></div>`;
+      const chk = `<input type="checkbox" data-chg="p-check" data-i="${i}" ${it.checked ? 'checked' : ''} title="오늘 분량 끝">`;
+      const rm = `<button class="ghost" data-act="p-rm" data-i="${i}" title="오늘 목록에서 빼기">✕</button>`;
+      if (!it.caseId) return `<li class="item ${it.checked ? 'checked' : ''}">${ord}${chk}<div class="body"><span class="title" style="cursor:default">${esc(it.text)}</span></div><div class="acts">${rm}</div></li>`;
+      const c = getCase(it.caseId);
+      if (!c) return `<li class="item checked">${ord}${chk}<div class="body muted">삭제된 사건</div><div class="acts">${rm}</div></li>`;
+      const x = info(c);
+      const nx = x.next ? ` <span class="nx">→ 다음: ${esc(x.next.decision || x.next.name)}</span>` : '';
+      return `<li class="item ${it.checked ? 'checked' : ''}">${ord}${chk}
+        <div class="body">
+          <div><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}</div>
+          <div class="stepline">▶ ${curHtml(c, x)} <span class="muted">(${progText(c, x)})</span>${nx}</div>
+          ${dotsHtml(c, x)}
+          <input class="memo" data-chg="memo" data-id="${c.id}" value="${esc(c.memo)}" placeholder="✎ 어디까지 했는지 메모 (예: 3항까지 검토함)">
+        </div>
+        <div class="acts">${actionHtml(c, x)}${rm}</div></li>`;
+    }).join('') + '</ul>';
+  }
+  $('#today').innerHTML = h;
+}
+
+function renderBoard() {
+  const sel = $('#fType'), cur = sel.value;
+  sel.innerHTML = '<option value="">전체 유형</option>' + S.templates.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  sel.value = S.templates.some(t => t.id === cur) ? cur : '';
+  const q = $('#fSearch').value.trim().toLowerCase(), ft = sel.value, fs = $('#fState').value, t = today();
+  const all = active();
+  const list = all.filter(c => {
+    if (ft && c.typeId !== ft) return false;
+    if (q && !(c.no + ' ' + c.title).toLowerCase().includes(q)) return false;
+    if (fs) { const x = info(c); const st = x.cur?.decision ? 'dec' : x.cur?.wait ? 'wait' : 'work'; if (st !== fs) return false; }
+    return true;
+  }).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : (a.deadline || '9999') > (b.deadline || '9999') ? 1 : 0);
+  $('#boardCnt').textContent = `${all.length}건`;
+  $('#board').innerHTML = list.length ? list.map(c => {
+    const x = info(c);
+    return `<tr>
+      <td class="nowrap"><span class="no">${esc(c.no) || '—'}</span></td>
+      <td><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><span class="type">${esc(c.typeName)}</span>${c.memo ? `<div class="muted" style="font-size:12.5px">✎ ${esc(c.memo)}</div>` : ''}</td>
+      <td>${curHtml(c, x)}</td>
+      <td class="nowrap"><span class="muted">${progText(c, x)}</span>${dotsHtml(c, x)}</td>
+      <td class="nowrap">${c.deadline ? fmtDate(c.deadline) + ddayHtml(c.deadline) : '<span class="muted">—</span>'}</td>
+      <td class="nowrap">${inPlan(t, c.id) ? '<span class="badge intoday">오늘</span>' : `<button class="sm" data-act="today-add" data-id="${c.id}">＋오늘</button>`}</td></tr>`;
+  }).join('') : `<tr><td colspan="6"><div class="empty">${all.length ? '조건에 맞는 사건이 없어요.' : '아직 사건이 없어요. <b>＋ 새 사건</b>이나 <b>붙여넣기로 추가</b>로 시작하세요.'}</div></td></tr>`;
+}
+
+function renderSide() {
+  const t = today();
+  const r = active().filter(c => c.deadline).sort((a, b) => a.deadline < b.deadline ? -1 : 1).slice(0, 12);
+  $('#radar').innerHTML = r.length ? r.map(c => `<li>${ddayHtml(c.deadline)}<span class="t"><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span></span><span class="muted" style="font-size:12px">${fmtDate(c.deadline)}</span></li>`).join('')
+    : '<li class="muted">마감일이 입력된 사건이 없어요.</li>';
+  const w = active().filter(isWaiting).map(c => ({ c, n: daysBetween(c.stepAt || t, t) })).sort((a, b) => b.n - a.n);
+  $('#waiting').innerHTML = w.length ? w.map(({ c, n }) => `<li><span class="t"><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><br><span class="muted" style="font-size:12.5px">${esc(info(c).cur.name)}</span></span><span class="waitdays ${n >= 3 ? 'hot' : ''}" title="${n >= 3 ? '확인/독촉해볼 때예요' : ''}">${n === 0 ? '오늘부터' : n + '일째'}</span><button class="sm" data-act="adv" data-id="${c.id}">받음</button></li>`).join('')
+    : '<li class="muted">기다리는 사건이 없어요.</li>';
+  const d = S.cases.filter(c => c.status === 'done').sort((a, b) => (b.doneAt || '') < (a.doneAt || '') ? -1 : 1);
+  $('#doneCnt').textContent = `(${d.length})`;
+  $('#donelist').innerHTML = d.length ? d.slice(0, 50).map(c => `<li><span class="t"><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span></span><span class="muted" style="font-size:12px">${fmtDate(c.doneAt)}</span></li>`).join('') : '<li class="muted">아직 없어요.</li>';
+}
+
+function renderMain() { renderHeader(); renderToday(); renderBoard(); renderSide(); }
+function commit() { save(); renderMain(); if (M && M.kind === 'case') renderModal(); if (M && M.kind === 'evening') renderModal(); }
+
+/* ========== 모달 ========== */
+let M = null; // 현재 모달 상태
+const dlg = $('#modal');
+function openModal(state) { M = state; renderModal(); if (!dlg.open) dlg.showModal(); }
+function closeModal() { if (dlg.open) dlg.close(); }
+dlg.addEventListener('close', () => { M = null; renderMain(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) closeModal(); });
+const head = (title, extra = '') => `<div class="mhead"><h3>${title}</h3>${extra}<button class="ghost" data-act="close" title="닫기 (Esc)">✕</button></div>`;
+const typeOptions = sel => S.templates.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+
+function renderModal() {
+  if (!M) return;
+  const R = { case: mCase, new: mNew, paste: mPaste, evening: mEvening, tpl: mTpl, backup: mBackup }[M.kind];
+  $('#modalInner').innerHTML = R();
+}
+
+function mCase() {
+  const c = getCase(M.id); if (!c) { closeModal(); return ''; }
+  const x = info(c), t = today();
+  const steps = x.steps.map((s, i) => {
+    const st = c.status === 'done' || i < c.done ? 'd' : i === c.done ? 'c' : '';
+    let body = `<div class="nm">${s.decision ? '❓ ' + esc(s.decision) : esc(s.name)}${s.wait ? ' <span class="badge wait">대기</span>' : ''}`;
+    if (st === 'c') body += `<div class="cact">${actionHtml(c, x)}</div>`;
+    return `<li class="${st}"><span class="mk">${st === 'd' ? '✓' : i + 1}</span>${body}</div></li>`;
+  }).join('') + (x.open ? `<li><span class="mk">…</span><div class="nm muted">선택에 따라 이후 단계가 정해져요</div></li>` : '');
+  const logs = (c.log || []).slice().reverse().map(l => `<div><span class="d">${fmtDate(l.d)}</span>${esc(l.t)}</div>`).join('');
+  return head(`<span class="no">${esc(c.no)}</span>${esc(c.title)}`, `<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}`) + `<div class="mbody">
+    ${c.status === 'done' ? `<div class="help" style="color:var(--green)">✔ ${fmtDate(c.doneAt)}에 종료된 사건이에요.</div>` : ''}
+    <div class="grid">
+      <label>분류번호<input data-chg="cf" data-f="no" value="${esc(c.no)}"></label>
+      <label>사건명<input data-chg="cf" data-f="title" value="${esc(c.title)}"></label>
+      <label>마감일<input type="date" data-chg="cf" data-f="deadline" value="${esc(c.deadline)}"></label>
+    </div>
+    <h4>진행 단계 <span class="muted" style="font-weight:400">(${progText(c, x)})</span></h4>
+    <ol class="stepper">${steps}</ol>
+    <div style="margin-top:8px"><button class="sm" data-act="back" data-id="${c.id}" ${c.done === 0 && c.status !== 'done' ? 'disabled' : ''}>↶ ${c.status === 'done' ? '다시 진행으로' : '이전 단계로 되돌리기'}</button></div>
+    <h4>메모 <span class="muted" style="font-weight:400">— 어디까지 했는지, 다음에 이어서 볼 것</span></h4>
+    <textarea rows="3" data-chg="memo" data-id="${c.id}">${esc(c.memo)}</textarea>
+    <h4>기록</h4>
+    <div class="addrow" style="margin:0 0 6px"><input id="logText" placeholder="기록 남기기 (예: 담당 변리사 리뷰 코멘트 반영)"><button class="sm" data-act="log-add" data-id="${c.id}">기록</button></div>
+    <div class="log">${logs || '<span class="muted">기록 없음</span>'}</div>
+    <div class="mfoot">
+      ${c.status === 'active' ? (inPlan(t, c.id) ? '<span class="badge intoday" style="align-self:center">오늘 할 일에 있음</span>' : `<button data-act="today-add" data-id="${c.id}">＋ 오늘 할 일에 추가</button>`) : ''}
+      <span class="sp"></span>
+      ${c.status === 'active' ? `<button data-act="force-done" data-id="${c.id}">사건 종료 처리</button>` : ''}
+      <button class="danger" data-act="case-del" data-id="${c.id}">삭제</button>
+    </div></div>`;
+}
+
+function mNew() {
+  return head('새 사건') + `<div class="mbody">
+    <div class="grid">
+      <label>분류번호<input id="nNo" placeholder="예: P24-0123"></label>
+      <label>사건명<input id="nTitle"></label>
+      <label>업무 유형<select id="nType">${typeOptions(S.templates[0]?.id)}</select></label>
+      <label>마감일<input type="date" id="nDl"></label>
+    </div>
+    <h4>메모</h4><textarea id="nMemo" rows="2" placeholder="선택"></textarea>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="nToday"> 오늘 할 일에 바로 추가</label>
+    <div class="mfoot"><span class="sp"></span><button data-act="close">취소</button><button class="primary" data-act="new-save">등록</button></div></div>`;
+}
+
+function mPaste() {
+  if (!M.rows) return head('붙여넣기로 사건 추가') + `<div class="mbody">
+    <div class="help">회사 할 일 사이트에서 사건 이름들을 복사해 붙여넣으세요. <b>한 줄 = 한 사건</b>이에요. 탭으로 나뉜 표를 붙여넣으면 첫 칸은 분류번호, 나머지는 사건명으로 넣어요. 다음 화면에서 분류번호·유형·마감일을 채울 수 있어요.</div>
+    <textarea id="pText" rows="10" placeholder="사건 이름 1&#10;사건 이름 2&#10;..."></textarea>
+    <div class="mfoot"><span class="sp"></span><button data-act="close">취소</button><button class="primary" data-act="paste-next">다음</button></div></div>`;
+  const titles = new Set(active().map(c => c.title.trim()));
+  return head(`사건 ${M.rows.length}건 확인`) + `<div class="mbody">
+    <div class="filters" style="align-items:center"><span class="muted">유형 한꺼번에 바꾸기</span><select data-chg="paste-alltype"><option value="">—</option>${typeOptions('')}</select></div>
+    <div class="tablewrap"><table class="ptable"><thead><tr><th></th><th>분류번호</th><th>사건명</th><th>유형</th><th>마감일</th></tr></thead><tbody>
+    ${M.rows.map((r, i) => {
+      const dup = titles.has(r.title.trim());
+      return `<tr data-row="${i}"><td><input type="checkbox" class="pInc" ${dup ? '' : 'checked'}></td><td><input class="pNo" value="${esc(r.no)}"></td>
+      <td><input class="pTitle" value="${esc(r.title)}">${dup ? '<div class="dup">이미 진행 중인 같은 이름의 사건이 있어요</div>' : ''}</td>
+      <td><select class="pType">${typeOptions(S.templates[0]?.id)}</select></td><td><input type="date" class="pDl"></td></tr>`;
+    }).join('')}</tbody></table></div>
+    <div class="mfoot"><button data-act="paste-back">← 다시 붙여넣기</button><span class="sp"></span><button class="primary" data-act="paste-save">체크한 사건 추가</button></div></div>`;
+}
+
+function mEvening() {
+  const t = today();
+  // 오늘 한 일
+  const groups = S.cases.map(c => ({ c, ls: (c.log || []).filter(l => l.d === t && l.t !== '사건 등록') })).filter(g => g.ls.length);
+  const texts = (S.plans[t] || []).filter(p => !p.caseId && p.checked);
+  const did = groups.map(g => `<div class="donegroup"><span class="no">${esc(g.c.no)}</span><b>${esc(g.c.title)}</b> — ${g.ls.map(l => esc(l.t)).join(', ')}</div>`).join('')
+    + texts.map(p => `<div class="donegroup">✓ ${esc(p.text)}</div>`).join('');
+  const list = M.items.map((it, i) => {
+    let label;
+    if (it.caseId) { const c = getCase(it.caseId); if (!c) return ''; const x = info(c);
+      label = `<span class="no">${esc(c.no)}</span><b>${esc(c.title)}</b>${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">▶ ${curHtml(c, x)}</span>`;
+    } else label = esc(it.text);
+    return `<li><span class="num" style="color:var(--accent);font-weight:700;min-width:18px">${i + 1}</span><span class="t">${label}</span>
+      <button class="ghost" data-act="ev-up" data-i="${i}">▲</button><button class="ghost" data-act="ev-down" data-i="${i}">▼</button><button class="ghost" data-act="ev-rm" data-i="${i}">✕</button></li>`;
+  }).join('');
+  const chosen = new Set(M.items.map(i => i.caseId).filter(Boolean));
+  const cands = active().filter(c => !chosen.has(c.id)).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1).map(c => {
+    const x = info(c);
+    return `<li><span class="t"><span class="no">${esc(c.no)}</span>${esc(c.title)}${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">${curHtml(c, x)}</span></span><button class="sm" data-act="ev-add" data-id="${c.id}">＋ 추가</button></li>`;
+  }).join('');
+  return head('🌙 퇴근 정리') + `<div class="mbody">
+    <h4>오늘 한 일</h4>
+    ${did || '<div class="muted">오늘 기록된 진행이 없어요.</div>'}
+    <h4 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input type="date" data-chg="ev-date" value="${M.date}"> <span>${fmtDate(M.date)}에 할 일 — 순서대로</span></h4>
+    <ul class="plain evlist">${list || '<li class="muted">아래에서 사건을 추가하세요.</li>'}</ul>
+    <div class="addrow"><input id="evText" placeholder="사건 외 할 일 추가"><button class="sm" data-act="ev-addtext">추가</button></div>
+    <h4>추가할 수 있는 사건 <span class="muted" style="font-weight:400">(마감 빠른 순)</span></h4>
+    <ul class="plain evlist">${cands || '<li class="muted">모든 사건이 들어갔어요.</li>'}</ul>
+    <div class="mfoot"><span class="sp"></span><button data-act="close">닫기</button><button class="primary" data-act="ev-save">${fmtDate(M.date)} 계획 저장</button></div></div>`;
+}
+function eveningInit(date) {
+  const t = today();
+  if (S.plans[date] && S.plans[date].length) return S.plans[date].map(p => ({ caseId: p.caseId, text: p.text, checked: p.checked }));
+  const items = [];
+  const seen = new Set();
+  for (const p of (S.plans[t] || [])) { // 오늘 못 끝낸 일 이월
+    if (p.checked) continue;
+    if (p.caseId) { const c = getCase(p.caseId); if (!c || c.status !== 'active') continue; seen.add(c.id); }
+    items.push({ caseId: p.caseId, text: p.text });
+  }
+  for (const c of active()) { // 마감 3일 이내 & 내가 할 차례
+    if (seen.has(c.id) || !c.deadline || isWaiting(c)) continue;
+    if (daysBetween(date, c.deadline) <= 3) { items.push({ caseId: c.id }); seen.add(c.id); }
+  }
+  return items;
+}
+
+function treeHtml(nodes) {
+  return '<ol>' + nodes.map(n => n.decision
+    ? `<li>❓ <b>${esc(n.decision)}</b><ul>${n.options.map(o => `<li><span class="badge dec">${esc(o.label)}</span>${treeHtml(o.steps)}</li>`).join('')}</ul></li>`
+    : `<li>${esc(n.name)}${n.wait ? ' <span class="badge wait">대기</span>' : ''}</li>`).join('') + '</ol>';
+}
+function mTpl() {
+  return head('업무 유형 (단계 템플릿)') + `<div class="mbody">
+    <div class="help">한 줄에 한 단계씩 적어요. 끝에 <code>(대기)</code>를 붙이면 다른 사람 차례인 단계예요(리뷰, 회신 등) — ‘대기 중’ 칸에서 며칠째인지 세어줘요.<br>
+    갈림길은 <code>? 질문</code>을 쓰고, 그 아래에 들여쓴 <code>[선택지]</code>와 다시 들여쓴 단계들을 적어요.<br>
+    고쳐도 <b>이미 등록된 사건은 등록할 때의 단계를 유지</b>하고, 새로 만드는 사건부터 적용돼요.</div>
+    ${S.templates.map((t, i) => `<div class="tpl">
+      <div class="row"><input data-inp="tpl-name" data-i="${i}" value="${esc(t.name)}"><button class="sm danger" data-act="tpl-del" data-i="${i}" ${S.templates.length <= 1 ? 'disabled' : ''}>삭제</button></div>
+      <div class="cols"><textarea data-inp="tpl-dsl" data-i="${i}" spellcheck="false">${esc(t.dsl)}</textarea>
+      <div class="tree" id="tree${i}">${treeHtml(parseDSL(t.dsl))}</div></div></div>`).join('')}
+    <button data-act="tpl-add">＋ 업무 유형 추가</button></div>`;
+}
+
+function mBackup() {
+  return head('백업') + `<div class="mbody">
+    <div class="help">데이터는 <b>이 컴퓨터의 이 브라우저</b>에만 저장돼요(외부 서버로 전송 없음). 브라우저 기록·쿠키를 지우면 사라질 수 있으니, 가끔 백업 파일을 받아두세요.<br>다른 브라우저로 옮길 때도 백업 → 불러오기를 쓰면 돼요.</div>
+    <p>마지막 백업: <b>${S.lastBackup ? fmtDate(S.lastBackup) : '없음'}</b> · 사건 ${S.cases.length}건</p>
+    <div class="mfoot" style="border:none;padding:0;margin-top:8px">
+      <button class="primary" data-act="export">💾 백업 파일 받기</button>
+      <button data-act="import">📂 백업 파일 불러오기</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div></div>`;
+}
+
+/* ========== 동작 ========== */
+const num = el => Number(el.dataset.i);
+function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+function addTodayText() {
+  const el = $('#todayText'), v = el.value.trim(); if (!v) return;
+  plan(today(), true).push({ id: uid(), text: v, checked: false }); el.value = ''; commit();
+}
+const ACT = {
+  close: closeModal,
+  open: el => openModal({ kind: 'case', id: el.dataset.id }),
+  adv: el => { advance(getCase(el.dataset.id)); commit(); },
+  choose: el => { choose(getCase(el.dataset.id), num(el)); commit(); },
+  back: el => { stepBack(getCase(el.dataset.id)); commit(); },
+  'today-add': el => { addToPlan(today(), el.dataset.id); commit(); },
+  'today-addtext': addTodayText,
+  'p-up': el => { move(S.plans[today()], num(el), -1); commit(); },
+  'p-down': el => { move(S.plans[today()], num(el), 1); commit(); },
+  'p-rm': el => { S.plans[today()].splice(num(el), 1); commit(); },
+  carry: el => {
+    const from = S.plans[el.dataset.from] || [];
+    for (const p of from) {
+      if (p.checked) continue;
+      if (p.caseId) { const c = getCase(p.caseId); if (c && c.status === 'active') addToPlan(today(), c.id); }
+      else plan(today(), true).push({ id: uid(), text: p.text, checked: false });
+    }
+    plan(today(), true); commit();
+  },
+  'scroll-radar': () => document.querySelector('.radar').scrollIntoView({ behavior: 'smooth' }),
+  'log-add': el => { const v = $('#logText').value.trim(); if (!v) return; log(getCase(el.dataset.id), v); commit(); },
+  'force-done': el => { const c = getCase(el.dataset.id); if (!confirm('남은 단계와 상관없이 이 사건을 종료할까요?')) return; c.status = 'done'; c.doneAt = today(); log(c, '사건 종료(수동)'); commit(); },
+  'case-del': el => { const c = getCase(el.dataset.id); if (!confirm(`‘${c.title}’ 사건을 삭제할까요? 기록도 함께 지워져요.`)) return;
+    S.cases = S.cases.filter(x => x !== c);
+    for (const d in S.plans) S.plans[d] = S.plans[d].filter(p => p.caseId !== c.id);
+    closeModal(); save(); renderMain(); },
+  'm-new': () => { openModal({ kind: 'new' }); setTimeout(() => $('#nNo')?.focus(), 0); },
+  'new-save': () => {
+    const title = $('#nTitle').value.trim(); if (!title && !$('#nNo').value.trim()) { alert('분류번호나 사건명을 입력해 주세요.'); return; }
+    const c = newCase({ no: $('#nNo').value.trim(), title, typeId: $('#nType').value, deadline: $('#nDl').value, memo: $('#nMemo').value.trim() });
+    if ($('#nToday').checked) addToPlan(today(), c.id);
+    closeModal(); commit();
+  },
+  'm-paste': () => openModal({ kind: 'paste' }),
+  'paste-next': () => {
+    const rows = $('#pText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+      const cols = l.split('\t').map(s => s.trim()).filter(Boolean);
+      return cols.length >= 2 ? { no: cols[0], title: cols.slice(1).join(' ') } : { no: '', title: l };
+    });
+    if (!rows.length) return; M.rows = rows; renderModal();
+  },
+  'paste-back': () => { M.rows = null; renderModal(); },
+  'paste-save': () => {
+    let n = 0;
+    document.querySelectorAll('.ptable tr[data-row]').forEach(tr => {
+      if (!tr.querySelector('.pInc').checked) return;
+      newCase({ no: tr.querySelector('.pNo').value.trim(), title: tr.querySelector('.pTitle').value.trim(), typeId: tr.querySelector('.pType').value, deadline: tr.querySelector('.pDl').value }); n++;
+    });
+    closeModal(); commit(); if (n) setTimeout(() => alert(`${n}건을 추가했어요.`), 50);
+  },
+  'm-evening': () => { const d = nextWorkday(today()); openModal({ kind: 'evening', date: d, items: eveningInit(d) }); },
+  'ev-up': el => { move(M.items, num(el), -1); renderModal(); },
+  'ev-down': el => { move(M.items, num(el), 1); renderModal(); },
+  'ev-rm': el => { M.items.splice(num(el), 1); renderModal(); },
+  'ev-add': el => { M.items.push({ caseId: el.dataset.id }); renderModal(); },
+  'ev-addtext': () => { const v = $('#evText').value.trim(); if (!v) return; M.items.push({ text: v }); renderModal(); },
+  'ev-save': () => {
+    S.plans[M.date] = M.items.map(it => ({ id: uid(), caseId: it.caseId, text: it.text, checked: !!it.checked }));
+    const d = M.date; closeModal(); save(); renderMain();
+    setTimeout(() => alert(`${fmtDate(d)} 할 일 ${S.plans[d].length}건을 저장했어요. 그날 아침 ‘오늘 할 일’에 나타나요.`), 50);
+  },
+  'm-tpl': () => openModal({ kind: 'tpl' }),
+  'tpl-add': () => { S.templates.push({ id: 't-' + uid(), name: '새 업무 유형', dsl: '1단계\n리뷰 받기 (대기)\n제출' }); save(); renderModal(); },
+  'tpl-del': el => { const t = S.templates[num(el)]; if (!confirm(`‘${t.name}’ 유형을 삭제할까요? (이미 등록된 사건은 영향 없음)`)) return; S.templates.splice(num(el), 1); save(); renderModal(); },
+  'm-backup': () => openModal({ kind: 'backup' }),
+  export: () => {
+    S.lastBackup = today(); save();
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `업무대시보드-백업-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    renderModal(); renderHeader();
+  },
+  import: () => $('#impFile').click()
+};
+const CHG = {
+  memo: el => { const c = getCase(el.dataset.id); c.memo = el.value.trim(); save(); renderMain(); },
+  'p-check': el => { S.plans[today()][num(el)].checked = el.checked; commit(); },
+  cf: el => { const c = getCase(M.id); const f = el.dataset.f; c[f] = el.value.trim(); save(); renderMain(); },
+  'paste-alltype': el => { if (el.value) document.querySelectorAll('.pType').forEach(s => s.value = el.value); },
+  'ev-date': el => { if (!el.value) return; M.date = el.value; renderModal(); }
+};
+const INP = {
+  'tpl-name': el => { S.templates[num(el)].name = el.value; save(); },
+  'tpl-dsl': el => { S.templates[num(el)].dsl = el.value; save(); $('#tree' + num(el)).innerHTML = treeHtml(parseDSL(el.value)); }
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled && ACT[el.dataset.act]) ACT[el.dataset.act](el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && CHG[el.dataset.chg]) CHG[el.dataset.chg](el, e); if (e.target.id === 'impFile') importFile(e.target.files[0]); });
+document.addEventListener('input', e => { const el = e.target.closest('[data-inp]'); if (el && INP[el.dataset.inp]) INP[el.dataset.inp](el, e); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const id = e.target.id;
+  if (id === 'todayText') addTodayText();
+  else if (id === 'evText') ACT['ev-addtext']();
+  else if (id === 'logText') { const b = document.querySelector('[data-act="log-add"]'); if (b) ACT['log-add'](b); }
+});
+['#fSearch', '#fType', '#fState'].forEach(s => $(s).addEventListener('input', renderBoard));
+function importFile(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = JSON.parse(rd.result);
+      if (!Array.isArray(d.cases) || !Array.isArray(d.templates)) throw new Error('형식이 맞지 않아요');
+      if (!confirm(`백업(사건 ${d.cases.length}건)으로 지금 데이터를 덮어쓸까요?`)) return;
+      d.plans = d.plans || {}; S = d; save(); closeModal(); renderMain();
+    } catch (err) { alert('불러오기 실패: ' + err.message); }
+  };
+  rd.readAsText(f, 'utf-8');
+}
+// 날짜가 바뀌면(자정 넘겨 켜둔 경우) 다시 그리기
+let lastDay = today();
+setInterval(() => { if (today() !== lastDay) { lastDay = today(); renderMain(); } }, 60000);
+window.addEventListener('storage', e => { if (e.key === KEY) { S = load() || S; renderMain(); } });
+renderMain();
+</script>
+</body>
+</html>
