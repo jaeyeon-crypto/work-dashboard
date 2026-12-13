@@ -221,6 +221,28 @@ function nextWorkday(s) { const d = parseYmd(s); do { d.setDate(d.getDate() + 1)
 const DEFAULT_DSL = `이메일 확인·내용 파악
 ? 청구항 검토 요청이 있었나요?
   [요청함]
+    청구항 검토·메일 및 보정 청구항 작성
+    리뷰 받기 (대기)
+    영문 리뷰 받기 (대기)
+    메일 발송
+    회신 대기 (대기)
+    자진보정서 작성
+    리뷰 받기 (대기)
+    파일 제출
+  [요청 안 함]
+    자진보정서 작성
+    리뷰 받기 (대기)
+    파일 제출`;
+
+const SIMSA_DSL = `이메일 확인·내용 파악
+청구항 검토 (번역 확인)
+리뷰 받기 (대기)
+파일 제출`;
+
+/* 예전 기본값 — 사용자가 손대지 않은 경우에만 새 기본값으로 교체 */
+const OLD_JAJIN_DSL_V1 = `이메일 확인·내용 파악
+? 청구항 검토 요청이 있었나요?
+  [요청함]
     청구항 검토
     보고 메일·보정 청구항 작성
     리뷰 받기 (대기)
@@ -233,19 +255,34 @@ const DEFAULT_DSL = `이메일 확인·내용 파악
     자진보정서 작성
     리뷰 받기 (대기)
     파일 제출`;
+const TPL_VERSION = 2;
 
 function seed() {
   return {
     templates: [
       { id: 't-jajin', name: '자진보정/심사청구', dsl: DEFAULT_DSL },
+      { id: 't-simsa', name: '심사청구', dsl: SIMSA_DSL },
       { id: 't-etc', name: '기타 업무', dsl: '작업하기\n리뷰 받기 (대기)\n마무리' }
     ],
-    cases: [], plans: {}, lastBackup: null
+    cases: [], plans: {}, lastBackup: null, tplVersion: TPL_VERSION
   };
+}
+function migrate(d) {
+  if ((d.tplVersion || 1) < 2) {
+    const j = d.templates.find(t => t.id === 't-jajin');
+    if (j && j.dsl.replace(/\r/g, '').trim() === OLD_JAJIN_DSL_V1) j.dsl = DEFAULT_DSL;
+    if (!d.templates.some(t => t.id === 't-simsa')) {
+      const at = d.templates.findIndex(t => t.id === 't-jajin');
+      d.templates.splice(at < 0 ? 0 : at + 1, 0, { id: 't-simsa', name: '심사청구', dsl: SIMSA_DSL });
+    }
+    d.tplVersion = 2;
+  }
+  return d;
 }
 function load() { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('저장에 실패했어요: ' + e.message); } }
-let S = load() || seed();
+let S = load();
+if (S) { const before = S.tplVersion; S = migrate(S); if (before !== S.tplVersion) save(); } else S = seed();
 
 function parseDSL(text) {
   const lines = String(text).split(/\r?\n/).map(l => ({ ind: l.match(/^\s*/)[0].replace(/\t/g, '  ').length, t: l.trim() })).filter(l => l.t);
@@ -730,7 +767,7 @@ function importFile(f) {
       const d = JSON.parse(rd.result);
       if (!Array.isArray(d.cases) || !Array.isArray(d.templates)) throw new Error('형식이 맞지 않아요');
       if (!confirm(`백업(사건 ${d.cases.length}건)으로 지금 데이터를 덮어쓸까요?`)) return;
-      d.plans = d.plans || {}; S = d; save(); closeModal(); renderMain();
+      d.plans = d.plans || {}; S = migrate(d); save(); closeModal(); renderMain();
     } catch (err) { alert('불러오기 실패: ' + err.message); }
   };
   rd.readAsText(f, 'utf-8');
