@@ -46,11 +46,18 @@ ul.plain{list-style:none;margin:0;padding:0}
 .item .body{flex:1;min-width:0}
 .item .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .item.checked .body{opacity:.5}
-.item.checked .title{text-decoration:line-through}
+.item.checked .title,.item.checked .no{text-decoration:line-through}
 .item input[type=checkbox]{width:18px;height:18px;margin-top:3px;accent-color:var(--green)}
 .title{font-weight:600;cursor:pointer}
 .title:hover{color:var(--accent)}
-.no{font-family:Consolas,"D2Coding",monospace;font-size:12.5px;color:var(--muted);margin-right:4px}
+.no{font-family:Consolas,"D2Coding",monospace;font-size:15px;font-weight:700;color:var(--text);margin-right:6px;letter-spacing:.2px}
+.no[data-act]{cursor:pointer}
+.no[data-act]:hover{color:var(--accent)}
+.rev{font-size:12.5px;color:var(--muted);margin-right:4px;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px}
+.toast[hidden]{display:none}
+.toast button{background:transparent;color:inherit;border:1px solid currentColor;font-weight:700;white-space:nowrap}
+.toast .x{border:none;opacity:.7;padding:2px 6px}
 .type{font-size:11.5px;color:var(--purple);background:var(--purple-soft);border-radius:4px;padding:0 6px;margin-left:4px}
 .stepline{margin-top:2px;font-size:13.5px}
 .stepline .cur{font-weight:600}
@@ -164,7 +171,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
     <section class="card">
       <h2>📂 진행 중인 사건 <span class="cnt" id="boardCnt"></span></h2>
       <div class="filters">
-        <input id="fSearch" placeholder="분류번호·사건명 검색">
+        <input id="fSearch" placeholder="관리번호·리뷰자 검색">
         <select id="fType"></select>
         <select id="fState">
           <option value="">전체 상태</option>
@@ -174,7 +181,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
         </select>
       </div>
       <div class="tablewrap"><table>
-        <thead><tr><th>분류번호</th><th>사건명</th><th>현재 단계</th><th>진행</th><th>마감</th><th></th></tr></thead>
+        <thead><tr><th>관리번호</th><th>리뷰자</th><th>현재 단계</th><th>진행</th><th>마감</th><th></th></tr></thead>
         <tbody id="board"></tbody>
       </table></div>
     </section>
@@ -196,6 +203,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
     </section>
   </div>
 </main>
+<div id="toast" class="toast" role="status" hidden></div>
 
 <dialog id="modal"><div id="modalInner"></div></dialog>
 
@@ -347,6 +355,9 @@ function flatten(nodes, choices, prefix = '') {
 }
 
 /* ========== 사건 ========== */
+const noTxt = c => c.no || '(관리번호 없음)';
+const revHtml = c => c.title ? `<span class="rev">리뷰 ${esc(c.title)}</span>` : '';
+const caseHtml = (c, click = true) => `<span class="no"${click ? ` data-act="open" data-id="${c.id}"` : ''}>${esc(noTxt(c))}</span>${revHtml(c)}`;
 const getCase = id => S.cases.find(c => c.id === id);
 const active = () => S.cases.filter(c => c.status === 'active');
 function info(c) {
@@ -387,7 +398,7 @@ function stepBack(c) {
 }
 function newCase({ no, title, typeId, deadline, memo }) {
   const t = S.templates.find(t => t.id === typeId) || S.templates[0];
-  const c = { id: uid(), no: no || '', title: title || '(제목 없음)', typeId: t.id, typeName: t.name, nodes: parseDSL(t.dsl),
+  const c = { id: uid(), no: no || '', title: title || '', typeId: t.id, typeName: t.name, nodes: parseDSL(t.dsl),
     choices: {}, done: 0, stepAt: today(), deadline: deadline || '', memo: memo || '', log: [], status: 'active', created: today() };
   log(c, '사건 등록');
   S.cases.push(c);
@@ -419,11 +430,12 @@ function curHtml(c, x) {
   if (x.cur.decision) return `<span class="badge dec">선택</span> <span class="cur">${esc(x.cur.decision)}</span>`;
   return `${x.cur.wait ? '<span class="badge wait">대기</span> ' : ''}<span class="cur">${esc(x.cur.name)}</span>`;
 }
-function actionHtml(c, x) {
+function actionHtml(c, x, withBack = true) {
   if (c.status === 'done' || !x.cur) return '';
+  const bk = withBack && c.done > 0 ? `<button class="sm" data-act="back" data-id="${c.id}" title="잘못 눌렀을 때: 이전 단계로 되돌리기">↶</button>` : '';
   if (x.cur.decision) return '<span class="decbox">' + x.cur.options.map((o, i) =>
-    `<button class="sm" data-act="choose" data-id="${c.id}" data-i="${i}">${esc(o)}</button>`).join('') + '</span>';
-  return `<button class="sm" data-act="adv" data-id="${c.id}" title="현재 단계를 완료하고 다음 단계로">✓ ${x.cur.wait ? '받음' : '단계 완료'}</button>`;
+    `<button class="sm" data-act="choose" data-id="${c.id}" data-i="${i}">${esc(o)}</button>`).join('') + bk + '</span>';
+  return bk + `<button class="sm" data-act="adv" data-id="${c.id}" title="현재 단계를 완료하고 다음 단계로">✓ ${x.cur.wait ? '받음' : '단계 완료'}</button>`;
 }
 
 /* ========== 화면 그리기 ========== */
@@ -461,7 +473,7 @@ function renderToday() {
       const nx = x.next ? ` <span class="nx">→ 다음: ${esc(x.next.decision || x.next.name)}</span>` : '';
       return `<li class="item ${it.checked ? 'checked' : ''}">${ord}${chk}
         <div class="body">
-          <div><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}</div>
+          <div>${caseHtml(c)}<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}</div>
           <div class="stepline">▶ ${curHtml(c, x)} <span class="muted">(${progText(c, x)})</span>${nx}</div>
           ${dotsHtml(c, x)}
           <input class="memo" data-chg="memo" data-id="${c.id}" value="${esc(c.memo)}" placeholder="✎ 어디까지 했는지 메모 (예: 3항까지 검토함)">
@@ -488,8 +500,8 @@ function renderBoard() {
   $('#board').innerHTML = list.length ? list.map(c => {
     const x = info(c);
     return `<tr>
-      <td class="nowrap"><span class="no">${esc(c.no) || '—'}</span></td>
-      <td><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><span class="type">${esc(c.typeName)}</span>${c.memo ? `<div class="muted" style="font-size:12.5px">✎ ${esc(c.memo)}</div>` : ''}</td>
+      <td class="nowrap"><span class="no" data-act="open" data-id="${c.id}">${esc(noTxt(c))}</span></td>
+      <td>${c.title ? esc(c.title) : '<span class="muted">—</span>'}<span class="type">${esc(c.typeName)}</span>${c.memo ? `<div class="muted" style="font-size:12.5px">✎ ${esc(c.memo)}</div>` : ''}</td>
       <td>${curHtml(c, x)}</td>
       <td class="nowrap"><span class="muted">${progText(c, x)}</span>${dotsHtml(c, x)}</td>
       <td class="nowrap">${c.deadline ? fmtDate(c.deadline) + ddayHtml(c.deadline) : '<span class="muted">—</span>'}</td>
@@ -500,14 +512,14 @@ function renderBoard() {
 function renderSide() {
   const t = today();
   const r = active().filter(c => c.deadline).sort((a, b) => a.deadline < b.deadline ? -1 : 1).slice(0, 12);
-  $('#radar').innerHTML = r.length ? r.map(c => `<li>${ddayHtml(c.deadline)}<span class="t"><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span></span><span class="muted" style="font-size:12px">${fmtDate(c.deadline)}</span></li>`).join('')
+  $('#radar').innerHTML = r.length ? r.map(c => `<li>${ddayHtml(c.deadline)}<span class="t">${caseHtml(c)}</span><span class="muted" style="font-size:12px">${fmtDate(c.deadline)}</span></li>`).join('')
     : '<li class="muted">마감일이 입력된 사건이 없어요.</li>';
   const w = active().filter(isWaiting).map(c => ({ c, n: daysBetween(c.stepAt || t, t) })).sort((a, b) => b.n - a.n);
-  $('#waiting').innerHTML = w.length ? w.map(({ c, n }) => `<li><span class="t"><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span><br><span class="muted" style="font-size:12.5px">${esc(info(c).cur.name)}</span></span><span class="waitdays ${n >= 3 ? 'hot' : ''}" title="${n >= 3 ? '확인/독촉해볼 때예요' : ''}">${n === 0 ? '오늘부터' : n + '일째'}</span><button class="sm" data-act="adv" data-id="${c.id}">받음</button></li>`).join('')
+  $('#waiting').innerHTML = w.length ? w.map(({ c, n }) => `<li><span class="t">${caseHtml(c)}<br><span class="muted" style="font-size:12.5px">${esc(info(c).cur.name)}</span></span><span class="waitdays ${n >= 3 ? 'hot' : ''}" title="${n >= 3 ? '확인/독촉해볼 때예요' : ''}">${n === 0 ? '오늘부터' : n + '일째'}</span><button class="sm" data-act="adv" data-id="${c.id}">받음</button></li>`).join('')
     : '<li class="muted">기다리는 사건이 없어요.</li>';
   const d = S.cases.filter(c => c.status === 'done').sort((a, b) => (b.doneAt || '') < (a.doneAt || '') ? -1 : 1);
   $('#doneCnt').textContent = `(${d.length})`;
-  $('#donelist').innerHTML = d.length ? d.slice(0, 50).map(c => `<li><span class="t"><span class="no">${esc(c.no)}</span><span class="title" data-act="open" data-id="${c.id}">${esc(c.title)}</span></span><span class="muted" style="font-size:12px">${fmtDate(c.doneAt)}</span></li>`).join('') : '<li class="muted">아직 없어요.</li>';
+  $('#donelist').innerHTML = d.length ? d.slice(0, 50).map(c => `<li><span class="t">${caseHtml(c)}</span><span class="muted" style="font-size:12px">${fmtDate(c.doneAt)}</span></li>`).join('') : '<li class="muted">아직 없어요.</li>';
 }
 
 function renderMain() { renderHeader(); renderToday(); renderBoard(); renderSide(); }
@@ -535,15 +547,15 @@ function mCase() {
   const steps = x.steps.map((s, i) => {
     const st = c.status === 'done' || i < c.done ? 'd' : i === c.done ? 'c' : '';
     let body = `<div class="nm">${s.decision ? '❓ ' + esc(s.decision) : esc(s.name)}${s.wait ? ' <span class="badge wait">대기</span>' : ''}`;
-    if (st === 'c') body += `<div class="cact">${actionHtml(c, x)}</div>`;
+    if (st === 'c') body += `<div class="cact">${actionHtml(c, x, false)}</div>`;
     return `<li class="${st}"><span class="mk">${st === 'd' ? '✓' : i + 1}</span>${body}</div></li>`;
   }).join('') + (x.open ? `<li><span class="mk">…</span><div class="nm muted">선택에 따라 이후 단계가 정해져요</div></li>` : '');
   const logs = (c.log || []).slice().reverse().map(l => `<div><span class="d">${fmtDate(l.d)}</span>${esc(l.t)}</div>`).join('');
-  return head(`<span class="no">${esc(c.no)}</span>${esc(c.title)}`, `<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}`) + `<div class="mbody">
+  return head(caseHtml(c, false), `<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}`) + `<div class="mbody">
     ${c.status === 'done' ? `<div class="help" style="color:var(--green)">✔ ${fmtDate(c.doneAt)}에 종료된 사건이에요.</div>` : ''}
     <div class="grid">
-      <label>분류번호<input data-chg="cf" data-f="no" value="${esc(c.no)}"></label>
-      <label>사건명<input data-chg="cf" data-f="title" value="${esc(c.title)}"></label>
+      <label>관리번호<input data-chg="cf" data-f="no" value="${esc(c.no)}"></label>
+      <label>리뷰자<input data-chg="cf" data-f="title" value="${esc(c.title)}"></label>
       <label>마감일<input type="date" data-chg="cf" data-f="deadline" value="${esc(c.deadline)}"></label>
     </div>
     <h4>진행 단계 <span class="muted" style="font-weight:400">(${progText(c, x)})</span></h4>
@@ -565,8 +577,8 @@ function mCase() {
 function mNew() {
   return head('새 사건') + `<div class="mbody">
     <div class="grid">
-      <label>분류번호<input id="nNo" placeholder="예: P24-0123"></label>
-      <label>사건명<input id="nTitle"></label>
+      <label>관리번호<input id="nNo" placeholder="예: P24-0123"></label>
+      <label>리뷰자<input id="nTitle" placeholder="선택"></label>
       <label>업무 유형<select id="nType">${typeOptions(S.templates[0]?.id)}</select></label>
       <label>마감일<input type="date" id="nDl"></label>
     </div>
@@ -577,17 +589,17 @@ function mNew() {
 
 function mPaste() {
   if (!M.rows) return head('붙여넣기로 사건 추가') + `<div class="mbody">
-    <div class="help">회사 할 일 사이트에서 사건 이름들을 복사해 붙여넣으세요. <b>한 줄 = 한 사건</b>이에요. 탭으로 나뉜 표를 붙여넣으면 첫 칸은 분류번호, 나머지는 사건명으로 넣어요. 다음 화면에서 분류번호·유형·마감일을 채울 수 있어요.</div>
-    <textarea id="pText" rows="10" placeholder="사건 이름 1&#10;사건 이름 2&#10;..."></textarea>
+    <div class="help">회사 할 일 사이트에서 관리번호들을 복사해 붙여넣으세요. <b>한 줄 = 한 사건</b>이에요. 탭으로 나뉜 표를 붙여넣으면 첫 칸은 관리번호, 나머지는 리뷰자로 넣어요. 다음 화면에서 리뷰자·유형·마감일을 채울 수 있어요.</div>
+    <textarea id="pText" rows="10" placeholder="관리번호 1&#10;관리번호 2&#10;..."></textarea>
     <div class="mfoot"><span class="sp"></span><button data-act="close">취소</button><button class="primary" data-act="paste-next">다음</button></div></div>`;
-  const titles = new Set(active().map(c => c.title.trim()));
+  const nos = new Set(active().map(c => c.no.trim()).filter(Boolean));
   return head(`사건 ${M.rows.length}건 확인`) + `<div class="mbody">
     <div class="filters" style="align-items:center"><span class="muted">유형 한꺼번에 바꾸기</span><select data-chg="paste-alltype"><option value="">—</option>${typeOptions('')}</select></div>
-    <div class="tablewrap"><table class="ptable"><thead><tr><th></th><th>분류번호</th><th>사건명</th><th>유형</th><th>마감일</th></tr></thead><tbody>
+    <div class="tablewrap"><table class="ptable"><thead><tr><th></th><th>관리번호</th><th>리뷰자</th><th>유형</th><th>마감일</th></tr></thead><tbody>
     ${M.rows.map((r, i) => {
-      const dup = titles.has(r.title.trim());
-      return `<tr data-row="${i}"><td><input type="checkbox" class="pInc" ${dup ? '' : 'checked'}></td><td><input class="pNo" value="${esc(r.no)}"></td>
-      <td><input class="pTitle" value="${esc(r.title)}">${dup ? '<div class="dup">이미 진행 중인 같은 이름의 사건이 있어요</div>' : ''}</td>
+      const dup = nos.has(r.no.trim());
+      return `<tr data-row="${i}"><td><input type="checkbox" class="pInc" ${dup ? '' : 'checked'}></td><td><input class="pNo" value="${esc(r.no)}">${dup ? '<div class="dup">이미 진행 중인 같은 관리번호가 있어요</div>' : ''}</td>
+      <td><input class="pTitle" value="${esc(r.title)}"></td>
       <td><select class="pType">${typeOptions(S.templates[0]?.id)}</select></td><td><input type="date" class="pDl"></td></tr>`;
     }).join('')}</tbody></table></div>
     <div class="mfoot"><button data-act="paste-back">← 다시 붙여넣기</button><span class="sp"></span><button class="primary" data-act="paste-save">체크한 사건 추가</button></div></div>`;
@@ -598,12 +610,12 @@ function mEvening() {
   // 오늘 한 일
   const groups = S.cases.map(c => ({ c, ls: (c.log || []).filter(l => l.d === t && l.t !== '사건 등록') })).filter(g => g.ls.length);
   const texts = (S.plans[t] || []).filter(p => !p.caseId && p.checked);
-  const did = groups.map(g => `<div class="donegroup"><span class="no">${esc(g.c.no)}</span><b>${esc(g.c.title)}</b> — ${g.ls.map(l => esc(l.t)).join(', ')}</div>`).join('')
+  const did = groups.map(g => `<div class="donegroup">${caseHtml(g.c, false)} — ${g.ls.map(l => esc(l.t)).join(', ')}</div>`).join('')
     + texts.map(p => `<div class="donegroup">✓ ${esc(p.text)}</div>`).join('');
   const list = M.items.map((it, i) => {
     let label;
     if (it.caseId) { const c = getCase(it.caseId); if (!c) return ''; const x = info(c);
-      label = `<span class="no">${esc(c.no)}</span><b>${esc(c.title)}</b>${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">▶ ${curHtml(c, x)}</span>`;
+      label = `${caseHtml(c, false)}${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">▶ ${curHtml(c, x)}</span>`;
     } else label = esc(it.text);
     return `<li><span class="num" style="color:var(--accent);font-weight:700;min-width:18px">${i + 1}</span><span class="t">${label}</span>
       <button class="ghost" data-act="ev-up" data-i="${i}">▲</button><button class="ghost" data-act="ev-down" data-i="${i}">▼</button><button class="ghost" data-act="ev-rm" data-i="${i}">✕</button></li>`;
@@ -611,7 +623,7 @@ function mEvening() {
   const chosen = new Set(M.items.map(i => i.caseId).filter(Boolean));
   const cands = active().filter(c => !chosen.has(c.id)).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1).map(c => {
     const x = info(c);
-    return `<li><span class="t"><span class="no">${esc(c.no)}</span>${esc(c.title)}${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">${curHtml(c, x)}</span></span><button class="sm" data-act="ev-add" data-id="${c.id}">＋ 추가</button></li>`;
+    return `<li><span class="t">${caseHtml(c, false)}${ddayHtml(c.deadline)}<br><span style="font-size:12.5px">${curHtml(c, x)}</span></span><button class="sm" data-act="ev-add" data-id="${c.id}">＋ 추가</button></li>`;
   }).join('');
   return head('🌙 퇴근 정리') + `<div class="mbody">
     <h4>오늘 한 일</h4>
@@ -675,12 +687,35 @@ function addTodayText() {
   const el = $('#todayText'), v = el.value.trim(); if (!v) return;
   plan(today(), true).push({ id: uid(), text: v, checked: false }); el.value = ''; commit();
 }
+/* 되돌리기: 마지막으로 바꾼 사건을 바뀌기 전 상태로 */
+let UNDO = null, toastTimer = null;
+function snap(c) { UNDO = { id: c.id, data: JSON.stringify(c) }; }
+function showToast(html) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${html}</span><button class="sm" data-act="undo">↶ 되돌리기</button><button class="sm x" data-act="toast-x" title="닫기">✕</button>`;
+  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 10000);
+}
+function hideToast() { $('#toast').hidden = true; clearTimeout(toastTimer); }
+function changeStep(id, fn) {
+  const c = getCase(id); if (!c) return;
+  const before = info(c).cur;
+  snap(c); fn(c); commit();
+  const what = c.status === 'done' ? '사건 종료' : before ? (before.decision ? '선택 완료' : `‘${before.name}’ 완료`) : '변경';
+  showToast(`<b>${esc(noTxt(c))}</b> · ${esc(what)}`);
+}
 const ACT = {
   close: closeModal,
   open: el => openModal({ kind: 'case', id: el.dataset.id }),
-  adv: el => { advance(getCase(el.dataset.id)); commit(); },
-  choose: el => { choose(getCase(el.dataset.id), num(el)); commit(); },
-  back: el => { stepBack(getCase(el.dataset.id)); commit(); },
+  adv: el => changeStep(el.dataset.id, advance),
+  choose: el => changeStep(el.dataset.id, c => choose(c, num(el))),
+  back: el => { const c = getCase(el.dataset.id); snap(c); stepBack(c); commit(); showToast(`<b>${esc(noTxt(c))}</b> · 이전 단계로 되돌렸어요`); },
+  undo: () => {
+    if (!UNDO) return hideToast();
+    const i = S.cases.findIndex(c => c.id === UNDO.id);
+    if (i >= 0) S.cases[i] = JSON.parse(UNDO.data);
+    UNDO = null; hideToast(); commit();
+  },
+  'toast-x': hideToast,
   'today-add': el => { addToPlan(today(), el.dataset.id); commit(); },
   'today-addtext': addTodayText,
   'p-up': el => { move(S.plans[today()], num(el), -1); commit(); },
@@ -697,14 +732,14 @@ const ACT = {
   },
   'scroll-radar': () => document.querySelector('.radar').scrollIntoView({ behavior: 'smooth' }),
   'log-add': el => { const v = $('#logText').value.trim(); if (!v) return; log(getCase(el.dataset.id), v); commit(); },
-  'force-done': el => { const c = getCase(el.dataset.id); if (!confirm('남은 단계와 상관없이 이 사건을 종료할까요?')) return; c.status = 'done'; c.doneAt = today(); log(c, '사건 종료(수동)'); commit(); },
-  'case-del': el => { const c = getCase(el.dataset.id); if (!confirm(`‘${c.title}’ 사건을 삭제할까요? 기록도 함께 지워져요.`)) return;
+  'force-done': el => { if (!confirm('남은 단계와 상관없이 이 사건을 종료할까요?')) return; changeStep(el.dataset.id, c => { c.status = 'done'; c.doneAt = today(); log(c, '사건 종료(수동)'); }); },
+  'case-del': el => { const c = getCase(el.dataset.id); if (!confirm(`‘${noTxt(c)}’ 사건을 삭제할까요? 기록도 함께 지워져요.`)) return;
     S.cases = S.cases.filter(x => x !== c);
     for (const d in S.plans) S.plans[d] = S.plans[d].filter(p => p.caseId !== c.id);
     closeModal(); save(); renderMain(); },
   'm-new': () => { openModal({ kind: 'new' }); setTimeout(() => $('#nNo')?.focus(), 0); },
   'new-save': () => {
-    const title = $('#nTitle').value.trim(); if (!title && !$('#nNo').value.trim()) { alert('분류번호나 사건명을 입력해 주세요.'); return; }
+    const title = $('#nTitle').value.trim(); if (!$('#nNo').value.trim()) { alert('관리번호를 입력해 주세요.'); return; }
     const c = newCase({ no: $('#nNo').value.trim(), title, typeId: $('#nType').value, deadline: $('#nDl').value, memo: $('#nMemo').value.trim() });
     if ($('#nToday').checked) addToPlan(today(), c.id);
     closeModal(); commit();
@@ -713,7 +748,7 @@ const ACT = {
   'paste-next': () => {
     const rows = $('#pText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
       const cols = l.split('\t').map(s => s.trim()).filter(Boolean);
-      return cols.length >= 2 ? { no: cols[0], title: cols.slice(1).join(' ') } : { no: '', title: l };
+      return cols.length >= 2 ? { no: cols[0], title: cols.slice(1).join(' ') } : { no: l, title: '' };
     });
     if (!rows.length) return; M.rows = rows; renderModal();
   },
