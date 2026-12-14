@@ -57,6 +57,8 @@ ul.plain{list-style:none;margin:0;padding:0}
 .xlbox{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
 .xlbox .ok{color:var(--green);font-weight:600}
 .xlbox .bad{color:var(--red);font-weight:600}
+.infoline{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13.5px;margin-bottom:6px}
+.infoline .sp{flex:1}
 .rev{font-size:12.5px;color:var(--muted);margin-right:4px;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px}
 .toast[hidden]{display:none}
@@ -486,7 +488,7 @@ function renderToday() {
           ${dotsHtml(c, x)}
           <input class="memo" data-chg="memo" data-id="${c.id}" value="${esc(c.memo)}" placeholder="✎ 어디까지 했는지 메모 (예: 3항까지 검토함)">
         </div>
-        <div class="acts">${actionHtml(c, x)}${rm}</div></li>`;
+        <div class="acts">${actionHtml(c, x)}<button class="ghost" data-act="edit" data-id="${c.id}" title="정보 수정·삭제">✎</button>${rm}</div></li>`;
     }).join('') + '</ul>';
   }
   $('#today').innerHTML = h;
@@ -513,7 +515,7 @@ function renderBoard() {
       <td>${curHtml(c, x)}</td>
       <td class="nowrap"><span class="muted">${progText(c, x)}</span>${dotsHtml(c, x)}</td>
       <td class="nowrap">${c.deadline ? fmtDate(c.deadline) + ddayHtml(c.deadline) : '<span class="muted">—</span>'}</td>
-      <td class="nowrap">${inPlan(t, c.id) ? '<span class="badge intoday">오늘</span>' : `<button class="sm" data-act="today-add" data-id="${c.id}">＋오늘</button>`}</td></tr>`;
+      <td class="nowrap">${inPlan(t, c.id) ? '<span class="badge intoday">오늘</span>' : `<button class="sm" data-act="today-add" data-id="${c.id}">＋오늘</button>`} <button class="sm" data-act="edit" data-id="${c.id}" title="정보 수정·삭제">✎ 수정</button></td></tr>`;
   }).join('') : `<tr><td colspan="6"><div class="empty">${all.length ? '조건에 맞는 사건이 없어요.' : '아직 사건이 없어요. <b>＋ 새 사건</b>이나 <b>붙여넣기로 추가</b>로 시작하세요.'}</div></td></tr>`;
 }
 
@@ -545,7 +547,7 @@ const typeOptions = sel => S.templates.map(t => `<option value="${t.id}" ${t.id 
 
 function renderModal() {
   if (!M) return;
-  const R = { case: mCase, new: mNew, paste: mPaste, evening: mEvening, tpl: mTpl, backup: mBackup, excel: mExcel }[M.kind];
+  const R = { case: mCase, new: mNew, paste: mPaste, evening: mEvening, tpl: mTpl, backup: mBackup, excel: mExcel, edit: mEdit }[M.kind];
   $('#modalInner').innerHTML = R();
 }
 
@@ -561,13 +563,12 @@ function mCase() {
   const logs = (c.log || []).slice().reverse().map(l => `<div><span class="d">${fmtDate(l.d)}</span>${esc(l.t)}</div>`).join('');
   return head(caseHtml(c, false), `<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}`) + `<div class="mbody">
     ${c.status === 'done' ? `<div class="help" style="color:var(--green)">✔ ${fmtDate(c.doneAt)}에 종료된 사건이에요.</div>` : ''}
-    <div class="grid">
-      <label>관리번호<input data-chg="cf" data-f="no" value="${esc(c.no)}"></label>
-      <label>리뷰자<input data-chg="cf" data-f="title" value="${esc(c.title)}"></label>
-      <label>마감일<input type="date" data-chg="cf" data-f="deadline" value="${esc(c.deadline)}"></label>
+    <div class="infoline">
+      <span class="muted">리뷰자</span><b>${c.title ? esc(c.title) : '—'}</b>
+      <span class="muted">마감</span><b>${c.deadline ? fmtDate(c.deadline) : '—'}</b>
+      <span class="sp"></span><button class="sm primary" data-act="edit" data-id="${c.id}">✎ 정보 수정·삭제</button>
     </div>
-    <h4>특이사항 <span class="muted" style="font-weight:400">— 이 사건만의 주의할 점 (엑셀에도 들어가요)</span></h4>
-    <textarea rows="2" data-chg="note" data-id="${c.id}" placeholder="예: 고객이 영문 보고서 별도 요청, 청구항 3항은 손대지 말 것">${esc(c.note || '')}</textarea>
+    ${c.note ? `<div class="note">⚠ ${esc(c.note)}</div>` : ''}
     <h4>진행 단계 <span class="muted" style="font-weight:400">(${progText(c, x)})</span></h4>
     <ol class="stepper">${steps}</ol>
     <div style="margin-top:8px"><button class="sm" data-act="back" data-id="${c.id}" ${c.done === 0 && c.status !== 'done' ? 'disabled' : ''}>↶ ${c.status === 'done' ? '다시 진행으로' : '이전 단계로 되돌리기'}</button></div>
@@ -581,6 +582,29 @@ function mCase() {
       <span class="sp"></span>
       ${c.status === 'active' ? `<button data-act="force-done" data-id="${c.id}">사건 종료 처리</button>` : ''}
       <button class="danger" data-act="case-del" data-id="${c.id}">삭제</button>
+    </div></div>`;
+}
+
+function mEdit() {
+  const c = getCase(M.id); if (!c) { closeModal(); return ''; }
+  const known = S.templates.some(t => t.id === c.typeId);
+  const opts = (known ? '' : `<option value="${esc(c.typeId)}" selected>${esc(c.typeName)} (지금 유형)</option>`) + typeOptions(c.typeId);
+  return head(`✎ 사건 정보 수정 — ${esc(noTxt(c))}`) + `<div class="mbody">
+    <div class="grid">
+      <label>관리번호<input id="eNo" value="${esc(c.no)}"></label>
+      <label>리뷰자<input id="eTitle" value="${esc(c.title)}" placeholder="선택"></label>
+      <label>업무 유형<select id="eType">${opts}</select></label>
+      <label>마감일<input type="date" id="eDl" value="${esc(c.deadline)}"></label>
+    </div>
+    <div class="help" style="margin-top:8px">업무 유형을 바꾸면 진행 단계가 새 유형의 처음부터 다시 시작돼요. 저장한 뒤에도 아래에 뜨는 <b>↶ 되돌리기</b>로 취소할 수 있어요.</div>
+    <h4>특이사항 <span class="muted" style="font-weight:400">— 이 사건만의 주의할 점</span></h4>
+    <textarea id="eNote" rows="2" placeholder="예: 고객이 영문 보고서 별도 요청">${esc(c.note || '')}</textarea>
+    <h4>메모</h4>
+    <textarea id="eMemo" rows="2">${esc(c.memo || '')}</textarea>
+    <div class="mfoot">
+      <button class="danger" data-act="case-del" data-id="${c.id}">🗑 사건 삭제</button>
+      <span class="sp"></span>
+      <button data-act="edit-cancel">취소</button><button class="primary" data-act="edit-save">저장</button>
     </div></div>`;
 }
 
@@ -706,7 +730,21 @@ function loadXlsx() {
   });
   return XLSXP;
 }
-const XL_CASE_COLS = ['관리번호', '리뷰자', '업무 유형', '상태', '현재 단계', '진행', '마감일', '등록일', '종료일', '특이사항', '메모', '진행 내역'];
+const XL_CASE_COLS = ['관리번호', '리뷰자', '업무 유형', '코멘트 제공여부', '상태', '현재 단계', '진행', '마감일', '종료일', '특이사항', '메모', '진행 내역'];
+// 청구항 검토 요청 갈림길에서 '요청함'을 고른 사건 → 'O'
+function commentGiven(c) {
+  let r = '';
+  (function walk(nodes, prefix) {
+    nodes.forEach((n, k) => {
+      if (!n.decision) return;
+      const key = prefix + k, ch = (c.choices || {})[key];
+      if (ch == null || !n.options[ch]) return;
+      if (/청구항 검토 요청/.test(n.decision) && /^요청함/.test(n.options[ch].label)) r = 'O';
+      walk(n.options[ch].steps, key + '.' + ch + '.');
+    });
+  })(c.nodes || [], '');
+  return r;
+}
 const XL_LOG_COLS = ['날짜', '관리번호', '리뷰자', '업무 유형', '내용'];
 function buildWorkbook() {
   const order = S.cases.slice().sort((a, b) => {
@@ -718,9 +756,9 @@ function buildWorkbook() {
     const x = info(c);
     const st = c.status === 'done' ? '종료' : x.cur?.decision ? '선택 필요' : x.cur?.wait ? '대기 중' : '진행 중';
     return {
-      '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '상태': st,
+      '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '코멘트 제공여부': commentGiven(c), '상태': st,
       '현재 단계': c.status === 'done' ? '—' : x.cur ? (x.cur.decision || x.cur.name) : '',
-      '진행': progText(c, x), '마감일': c.deadline || '', '등록일': c.created || '', '종료일': c.doneAt || '',
+      '진행': progText(c, x), '마감일': c.deadline || '', '종료일': c.doneAt || '',
       '특이사항': c.note || '', '메모': c.memo || '',
       '진행 내역': (c.log || []).map(l => `${l.d} ${l.t}`).join('\n')
     };
@@ -730,7 +768,7 @@ function buildWorkbook() {
   logs.sort((a, b) => a['날짜'] < b['날짜'] ? -1 : a['날짜'] > b['날짜'] ? 1 : 0);
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.json_to_sheet(rows, { header: XL_CASE_COLS });
-  ws1['!cols'] = [14, 10, 16, 9, 24, 7, 11, 11, 11, 36, 30, 50].map(w => ({ wch: w }));
+  ws1['!cols'] = [14, 10, 16, 12, 9, 24, 7, 11, 11, 36, 30, 50].map(w => ({ wch: w }));
   ws1['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(rows.length, 1), c: XL_CASE_COLS.length - 1 } }) };
   const ws2 = XLSX.utils.json_to_sheet(logs, { header: XL_LOG_COLS });
   ws2['!cols'] = [11, 14, 10, 16, 50].map(w => ({ wch: w }));
@@ -799,7 +837,7 @@ function mExcel() {
       <button data-act="xl-connect">다른 파일로 바꾸기</button> <button class="danger" data-act="xl-off">자동 저장 끄기</button>`;
   }
   return head('📊 엑셀 정리') + `<div class="mbody">
-    <div class="help">시트 2개로 정리돼요.<br><b>사건 목록</b>: 관리번호·리뷰자·업무 유형·상태·현재 단계·마감일·등록일·종료일·특이사항·메모·진행 내역 (진행 중 → 종료 순)<br>
+    <div class="help">시트 2개로 정리돼요.<br><b>사건 목록</b>: 관리번호·리뷰자·업무 유형·코멘트 제공여부(청구항 검토 요청이 있었으면 O)·상태·현재 단계·마감일·종료일·특이사항·메모·진행 내역 (진행 중 → 종료 순)<br>
     <b>진행 기록</b>: 날짜별로 어떤 사건의 어떤 단계를 했는지<br>사건 정보는 이 컴퓨터 안에서만 엑셀로 만들어져요. 인터넷에서는 엑셀을 만드는 도구만 받아와요.</div>
     <button data-act="xl-download">⬇ 엑셀 파일 받기 (지금 내용으로 한 번)</button>
     <div class="xlbox"><h4 style="margin-top:0">자동 저장</h4>${auto}</div></div>`;
@@ -836,7 +874,8 @@ const ACT = {
   back: el => { const c = getCase(el.dataset.id); snap(c); stepBack(c); commit(); showToast(`<b>${esc(noTxt(c))}</b> · 이전 단계로 되돌렸어요`); },
   undo: () => {
     if (!UNDO) return hideToast();
-    const i = S.cases.findIndex(c => c.id === UNDO.id);
+    if (UNDO.all) { const d = JSON.parse(UNDO.all); S.cases = d.cases; S.plans = d.plans; }
+    const i = UNDO.all ? -1 : S.cases.findIndex(c => c.id === UNDO.id);
     if (i >= 0) S.cases[i] = JSON.parse(UNDO.data);
     UNDO = null; hideToast(); commit();
   },
@@ -859,9 +898,26 @@ const ACT = {
   'log-add': el => { const v = $('#logText').value.trim(); if (!v) return; log(getCase(el.dataset.id), v); commit(); },
   'force-done': el => { if (!confirm('남은 단계와 상관없이 이 사건을 종료할까요?')) return; changeStep(el.dataset.id, c => { c.status = 'done'; c.doneAt = today(); log(c, '사건 종료(수동)'); }); },
   'case-del': el => { const c = getCase(el.dataset.id); if (!confirm(`‘${noTxt(c)}’ 사건을 삭제할까요? 기록도 함께 지워져요.`)) return;
+    UNDO = { all: JSON.stringify({ cases: S.cases, plans: S.plans }) };
     S.cases = S.cases.filter(x => x !== c);
     for (const d in S.plans) S.plans[d] = S.plans[d].filter(p => p.caseId !== c.id);
-    closeModal(); save(); renderMain(); },
+    closeModal(); save(); renderMain(); showToast(`<b>${esc(noTxt(c))}</b> · 삭제했어요`); },
+  edit: el => openModal({ kind: 'edit', id: el.dataset.id, back: !!(M && M.kind === 'case') }),
+  'edit-cancel': () => { if (M.back) openModal({ kind: 'case', id: M.id }); else closeModal(); },
+  'edit-save': () => {
+    const c = getCase(M.id); if (!c) return closeModal();
+    const no = $('#eNo').value.trim(); if (!no) { alert('관리번호를 입력해 주세요.'); return; }
+    const typeId = $('#eType').value;
+    const t = typeId !== c.typeId ? S.templates.find(t => t.id === typeId) : null;
+    if (t && !confirm(`업무 유형을 ‘${t.name}’(으)로 바꾸면 진행 단계가 처음부터 다시 시작돼요. 바꿀까요?`)) return;
+    snap(c);
+    if (t) { c.typeId = t.id; c.typeName = t.name; c.nodes = parseDSL(t.dsl); c.choices = {}; c.done = 0; c.status = 'active'; c.doneAt = null; c.stepAt = today(); log(c, `업무 유형 변경 → ${t.name}`); }
+    c.no = no; c.title = $('#eTitle').value.trim(); c.deadline = $('#eDl').value;
+    c.note = $('#eNote').value.trim(); c.memo = $('#eMemo').value.trim();
+    const back = M.back;
+    if (back) openModal({ kind: 'case', id: c.id }); else closeModal();
+    commit(); showToast(`<b>${esc(noTxt(c))}</b> · 정보를 수정했어요`);
+  },
   'm-new': () => { openModal({ kind: 'new' }); setTimeout(() => $('#nNo')?.focus(), 0); },
   'new-save': () => {
     const title = $('#nTitle').value.trim(); if (!$('#nNo').value.trim()) { alert('관리번호를 입력해 주세요.'); return; }
