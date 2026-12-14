@@ -432,7 +432,7 @@ function curHtml(c, x) {
 }
 function actionHtml(c, x, withBack = true) {
   if (c.status === 'done' || !x.cur) return '';
-  const bk = withBack && c.done > 0 ? `<button class="sm" data-act="back" data-id="${c.id}" title="잘못 눌렀을 때: 이전 단계로 되돌리기">↶</button>` : '';
+  const bk = withBack && c.done > 0 ? `<button class="sm" data-act="back" data-id="${c.id}" title="잘못 눌렀을 때: 이전 단계로 되돌리기">↶ 이전</button>` : '';
   if (x.cur.decision) return '<span class="decbox">' + x.cur.options.map((o, i) =>
     `<button class="sm" data-act="choose" data-id="${c.id}" data-i="${i}">${esc(o)}</button>`).join('') + bk + '</span>';
   return bk + `<button class="sm" data-act="adv" data-id="${c.id}" title="현재 단계를 완료하고 다음 단계로">✓ ${x.cur.wait ? '받음' : '단계 완료'}</button>`;
