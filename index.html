@@ -53,6 +53,10 @@ ul.plain{list-style:none;margin:0;padding:0}
 .no{font-family:Consolas,"D2Coding",monospace;font-size:15px;font-weight:700;color:var(--text);margin-right:6px;letter-spacing:.2px}
 .no[data-act]{cursor:pointer}
 .no[data-act]:hover{color:var(--accent)}
+.note{font-size:12.5px;color:var(--orange);background:var(--orange-soft);border-radius:6px;padding:2px 8px;margin-top:4px;display:inline-block;white-space:pre-wrap}
+.xlbox{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.xlbox .ok{color:var(--green);font-weight:600}
+.xlbox .bad{color:var(--red);font-weight:600}
 .rev{font-size:12.5px;color:var(--muted);margin-right:4px;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px}
 .toast[hidden]{display:none}
@@ -155,6 +159,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
   <button data-act="m-paste">붙여넣기로 추가</button>
   <button data-act="m-evening">🌙 퇴근 정리</button>
   <button data-act="m-tpl">업무 유형</button>
+  <button data-act="m-excel">📊 엑셀</button>
   <button data-act="m-backup">백업</button>
 </header>
 
@@ -171,7 +176,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
     <section class="card">
       <h2>📂 진행 중인 사건 <span class="cnt" id="boardCnt"></span></h2>
       <div class="filters">
-        <input id="fSearch" placeholder="관리번호·리뷰자 검색">
+        <input id="fSearch" placeholder="관리번호·리뷰자·특이사항 검색">
         <select id="fType"></select>
         <select id="fState">
           <option value="">전체 상태</option>
@@ -301,7 +306,7 @@ function migrate(d) {
   return d;
 }
 function load() { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('저장에 실패했어요: ' + e.message); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert('저장에 실패했어요: ' + e.message); } xlSchedule(); }
 let S = load();
 if (S) { const before = S.tplVersion; S = migrate(S); if (before !== S.tplVersion) save(); } else S = seed();
 
@@ -396,10 +401,10 @@ function stepBack(c) {
   if (s && s.choice) delete c.choices[s.key];
   log(c, `되돌림: ${s ? (s.choice ? '선택 다시 하기' : s.name) : ''}`); c.stepAt = today();
 }
-function newCase({ no, title, typeId, deadline, memo }) {
+function newCase({ no, title, typeId, deadline, memo, note }) {
   const t = S.templates.find(t => t.id === typeId) || S.templates[0];
   const c = { id: uid(), no: no || '', title: title || '', typeId: t.id, typeName: t.name, nodes: parseDSL(t.dsl),
-    choices: {}, done: 0, stepAt: today(), deadline: deadline || '', memo: memo || '', log: [], status: 'active', created: today() };
+    choices: {}, done: 0, stepAt: today(), deadline: deadline || '', memo: memo || '', note: note || '', log: [], status: 'active', created: today() };
   log(c, '사건 등록');
   S.cases.push(c);
   return c;
@@ -448,6 +453,8 @@ function renderHeader() {
   if (urgent.length) h += `<button class="warnchip" data-act="scroll-radar">⚠ 마감 3일 이내인데 오늘 계획에 없는 사건 ${urgent.length}건</button> `;
   const bd = S.lastBackup ? daysBetween(S.lastBackup, t) : null;
   if (S.cases.length && (bd == null || bd >= 7)) h += `<button class="warnchip" data-act="m-backup">💾 백업 ${bd == null ? '한 적 없음' : bd + '일 전'}</button>`;
+  if (XL && XL.state === 'need-perm') h += ` <button class="warnchip" data-act="xl-resume">📊 엑셀 자동 저장 다시 켜기</button>`;
+  if (XL && (XL.state === 'locked' || XL.state === 'err')) h += ` <button class="warnchip" data-act="m-excel" title="${esc(XL.err || '')}">📊 엑셀 저장 실패 — 확인</button>`;
   $('#hdrWarn').innerHTML = h;
 }
 
@@ -474,6 +481,7 @@ function renderToday() {
       return `<li class="item ${it.checked ? 'checked' : ''}">${ord}${chk}
         <div class="body">
           <div>${caseHtml(c)}<span class="type">${esc(c.typeName)}</span>${ddayHtml(c.deadline)}</div>
+          ${c.note ? `<div class="note">⚠ ${esc(c.note)}</div>` : ''}
           <div class="stepline">▶ ${curHtml(c, x)} <span class="muted">(${progText(c, x)})</span>${nx}</div>
           ${dotsHtml(c, x)}
           <input class="memo" data-chg="memo" data-id="${c.id}" value="${esc(c.memo)}" placeholder="✎ 어디까지 했는지 메모 (예: 3항까지 검토함)">
@@ -492,7 +500,7 @@ function renderBoard() {
   const all = active();
   const list = all.filter(c => {
     if (ft && c.typeId !== ft) return false;
-    if (q && !(c.no + ' ' + c.title).toLowerCase().includes(q)) return false;
+    if (q && !(c.no + ' ' + c.title + ' ' + (c.note || '')).toLowerCase().includes(q)) return false;
     if (fs) { const x = info(c); const st = x.cur?.decision ? 'dec' : x.cur?.wait ? 'wait' : 'work'; if (st !== fs) return false; }
     return true;
   }).sort((a, b) => (a.deadline || '9999') < (b.deadline || '9999') ? -1 : (a.deadline || '9999') > (b.deadline || '9999') ? 1 : 0);
@@ -501,7 +509,7 @@ function renderBoard() {
     const x = info(c);
     return `<tr>
       <td class="nowrap"><span class="no" data-act="open" data-id="${c.id}">${esc(noTxt(c))}</span></td>
-      <td>${c.title ? esc(c.title) : '<span class="muted">—</span>'}<span class="type">${esc(c.typeName)}</span>${c.memo ? `<div class="muted" style="font-size:12.5px">✎ ${esc(c.memo)}</div>` : ''}</td>
+      <td>${c.title ? esc(c.title) : '<span class="muted">—</span>'}<span class="type">${esc(c.typeName)}</span>${c.note ? `<div class="note">⚠ ${esc(c.note)}</div>` : ''}${c.memo ? `<div class="muted" style="font-size:12.5px">✎ ${esc(c.memo)}</div>` : ''}</td>
       <td>${curHtml(c, x)}</td>
       <td class="nowrap"><span class="muted">${progText(c, x)}</span>${dotsHtml(c, x)}</td>
       <td class="nowrap">${c.deadline ? fmtDate(c.deadline) + ddayHtml(c.deadline) : '<span class="muted">—</span>'}</td>
@@ -537,7 +545,7 @@ const typeOptions = sel => S.templates.map(t => `<option value="${t.id}" ${t.id 
 
 function renderModal() {
   if (!M) return;
-  const R = { case: mCase, new: mNew, paste: mPaste, evening: mEvening, tpl: mTpl, backup: mBackup }[M.kind];
+  const R = { case: mCase, new: mNew, paste: mPaste, evening: mEvening, tpl: mTpl, backup: mBackup, excel: mExcel }[M.kind];
   $('#modalInner').innerHTML = R();
 }
 
@@ -558,6 +566,8 @@ function mCase() {
       <label>리뷰자<input data-chg="cf" data-f="title" value="${esc(c.title)}"></label>
       <label>마감일<input type="date" data-chg="cf" data-f="deadline" value="${esc(c.deadline)}"></label>
     </div>
+    <h4>특이사항 <span class="muted" style="font-weight:400">— 이 사건만의 주의할 점 (엑셀에도 들어가요)</span></h4>
+    <textarea rows="2" data-chg="note" data-id="${c.id}" placeholder="예: 고객이 영문 보고서 별도 요청, 청구항 3항은 손대지 말 것">${esc(c.note || '')}</textarea>
     <h4>진행 단계 <span class="muted" style="font-weight:400">(${progText(c, x)})</span></h4>
     <ol class="stepper">${steps}</ol>
     <div style="margin-top:8px"><button class="sm" data-act="back" data-id="${c.id}" ${c.done === 0 && c.status !== 'done' ? 'disabled' : ''}>↶ ${c.status === 'done' ? '다시 진행으로' : '이전 단계로 되돌리기'}</button></div>
@@ -582,6 +592,7 @@ function mNew() {
       <label>업무 유형<select id="nType">${typeOptions(S.templates[0]?.id)}</select></label>
       <label>마감일<input type="date" id="nDl"></label>
     </div>
+    <h4>특이사항</h4><textarea id="nNote" rows="2" placeholder="이 사건만의 주의할 점 (선택)"></textarea>
     <h4>메모</h4><textarea id="nMemo" rows="2" placeholder="선택"></textarea>
     <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="nToday"> 오늘 할 일에 바로 추가</label>
     <div class="mfoot"><span class="sp"></span><button data-act="close">취소</button><button class="primary" data-act="new-save">등록</button></div></div>`;
@@ -680,6 +691,120 @@ function mBackup() {
     </div></div>`;
 }
 
+/* ========== 엑셀 정리 ==========
+   SheetJS로 .xlsx 생성. 데이터는 이 PC 안에서만 처리(라이브러리만 인터넷에서 받아옴).
+   자동 저장: 크롬·엣지의 파일 접근 기능으로 한 번 고른 파일을 변경될 때마다 덮어씀. */
+var XL = { handle: null, on: false, state: '', err: '', last: null };
+let XLSXP = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  if (!XLSXP) XLSXP = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = res; sc.onerror = () => { XLSXP = null; sc.remove(); rej(new Error('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+    document.head.appendChild(sc);
+  });
+  return XLSXP;
+}
+const XL_CASE_COLS = ['관리번호', '리뷰자', '업무 유형', '상태', '현재 단계', '진행', '마감일', '등록일', '종료일', '특이사항', '메모', '진행 내역'];
+const XL_LOG_COLS = ['날짜', '관리번호', '리뷰자', '업무 유형', '내용'];
+function buildWorkbook() {
+  const order = S.cases.slice().sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
+    if (a.status === 'active') return (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1;
+    return (b.doneAt || '') < (a.doneAt || '') ? -1 : 1;
+  });
+  const rows = order.map(c => {
+    const x = info(c);
+    const st = c.status === 'done' ? '종료' : x.cur?.decision ? '선택 필요' : x.cur?.wait ? '대기 중' : '진행 중';
+    return {
+      '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '상태': st,
+      '현재 단계': c.status === 'done' ? '—' : x.cur ? (x.cur.decision || x.cur.name) : '',
+      '진행': progText(c, x), '마감일': c.deadline || '', '등록일': c.created || '', '종료일': c.doneAt || '',
+      '특이사항': c.note || '', '메모': c.memo || '',
+      '진행 내역': (c.log || []).map(l => `${l.d} ${l.t}`).join('\n')
+    };
+  });
+  const logs = [];
+  S.cases.forEach(c => (c.log || []).forEach(l => logs.push({ '날짜': l.d, '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '내용': l.t })));
+  logs.sort((a, b) => a['날짜'] < b['날짜'] ? -1 : a['날짜'] > b['날짜'] ? 1 : 0);
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.json_to_sheet(rows, { header: XL_CASE_COLS });
+  ws1['!cols'] = [14, 10, 16, 9, 24, 7, 11, 11, 11, 36, 30, 50].map(w => ({ wch: w }));
+  ws1['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(rows.length, 1), c: XL_CASE_COLS.length - 1 } }) };
+  const ws2 = XLSX.utils.json_to_sheet(logs, { header: XL_LOG_COLS });
+  ws2['!cols'] = [11, 14, 10, 16, 50].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws1, '사건 목록');
+  XLSX.utils.book_append_sheet(wb, ws2, '진행 기록');
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+}
+const xlSupported = () => typeof window.showSaveFilePicker === 'function';
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('workdash', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction('kv', mode); const q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); };
+  });
+}
+const idbGet = k => idb('readonly', st => st.get(k));
+const idbSet = (k, v) => idb('readwrite', st => st.put(v, k));
+const idbDel = k => idb('readwrite', st => st.delete(k));
+async function xlInit() {
+  if (!xlSupported()) return;
+  try {
+    const h = await idbGet('xlHandle'); if (!h) return;
+    XL.handle = h;
+    if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') { XL.on = true; XL.state = 'ok'; xlSchedule(); }
+    else XL.state = 'need-perm';
+  } catch (e) { /* 저장소 사용 불가 — 자동 저장 없이 동작 */ }
+  renderHeader();
+}
+let xlTimer = null;
+function xlSchedule() { if (!XL || !XL.on) return; clearTimeout(xlTimer); xlTimer = setTimeout(xlWrite, 1500); }
+async function xlWrite() {
+  if (!XL.on || !XL.handle) return;
+  try {
+    await loadXlsx();
+    const data = buildWorkbook();
+    const w = await XL.handle.createWritable();
+    await w.write(data); await w.close();
+    XL.state = 'ok'; XL.err = ''; XL.last = new Date();
+  } catch (e) {
+    XL.state = /NoModificationAllowed|InvalidState|lock|use/i.test(e.name + ' ' + e.message) ? 'locked' : 'err';
+    XL.err = e.message || String(e);
+  }
+  renderHeader(); if (M && M.kind === 'excel') renderModal();
+}
+function downloadXlsx() {
+  loadXlsx().then(() => {
+    const blob = new Blob([buildWorkbook()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `업무대시보드-사건정리-${today()}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }).catch(e => alert(e.message));
+}
+function mExcel() {
+  const hm = d => d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '';
+  let auto;
+  if (!xlSupported()) auto = `<div class="muted">이 브라우저에서는 자동 저장을 쓸 수 없어요. 크롬이나 엣지에서 열면 쓸 수 있어요. 대신 위의 <b>엑셀 파일 받기</b>를 써 주세요.</div>`;
+  else if (!XL.handle) auto = `<div class="help" style="margin:0 0 10px">저장할 엑셀 파일을 <b>한 번만</b> 정해두면, 사건을 추가하거나 단계를 진행할 때마다 그 파일이 자동으로 최신 내용으로 바뀌어요.</div>
+      <button class="primary" data-act="xl-connect">📁 자동 저장할 파일 정하기</button>`;
+  else {
+    const st = XL.state === 'ok' ? `<span class="ok">✔ 자동 저장 중</span>${XL.last ? ` · 마지막 저장 ${hm(XL.last)}` : ''}`
+      : XL.state === 'need-perm' ? `<span class="bad">꺼져 있음</span> — 브라우저를 새로 열면 한 번 허용이 필요해요.`
+      : XL.state === 'locked' ? `<span class="bad">저장 실패</span> — 엑셀에서 이 파일을 열어두면 저장이 안 돼요. 엑셀 파일을 닫고 <b>지금 저장</b>을 눌러 주세요.`
+      : XL.state === 'err' ? `<span class="bad">저장 실패</span> — ${esc(XL.err)}` : '';
+    auto = `<p style="margin:0 0 8px">연결된 파일: <b>${esc(XL.handle.name)}</b></p><p style="margin:0 0 10px">${st}</p>
+      ${XL.state === 'need-perm' ? '<button class="primary" data-act="xl-resume">자동 저장 다시 켜기</button>' : '<button data-act="xl-retry">지금 저장</button>'}
+      <button data-act="xl-connect">다른 파일로 바꾸기</button> <button class="danger" data-act="xl-off">자동 저장 끄기</button>`;
+  }
+  return head('📊 엑셀 정리') + `<div class="mbody">
+    <div class="help">시트 2개로 정리돼요.<br><b>사건 목록</b>: 관리번호·리뷰자·업무 유형·상태·현재 단계·마감일·등록일·종료일·특이사항·메모·진행 내역 (진행 중 → 종료 순)<br>
+    <b>진행 기록</b>: 날짜별로 어떤 사건의 어떤 단계를 했는지<br>사건 정보는 이 컴퓨터 안에서만 엑셀로 만들어져요. 인터넷에서는 엑셀을 만드는 도구만 받아와요.</div>
+    <button data-act="xl-download">⬇ 엑셀 파일 받기 (지금 내용으로 한 번)</button>
+    <div class="xlbox"><h4 style="margin-top:0">자동 저장</h4>${auto}</div></div>`;
+}
+
 /* ========== 동작 ========== */
 const num = el => Number(el.dataset.i);
 function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
@@ -740,7 +865,7 @@ const ACT = {
   'm-new': () => { openModal({ kind: 'new' }); setTimeout(() => $('#nNo')?.focus(), 0); },
   'new-save': () => {
     const title = $('#nTitle').value.trim(); if (!$('#nNo').value.trim()) { alert('관리번호를 입력해 주세요.'); return; }
-    const c = newCase({ no: $('#nNo').value.trim(), title, typeId: $('#nType').value, deadline: $('#nDl').value, memo: $('#nMemo').value.trim() });
+    const c = newCase({ no: $('#nNo').value.trim(), title, typeId: $('#nType').value, deadline: $('#nDl').value, memo: $('#nMemo').value.trim(), note: $('#nNote').value.trim() });
     if ($('#nToday').checked) addToPlan(today(), c.id);
     closeModal(); commit();
   },
@@ -776,6 +901,26 @@ const ACT = {
   'tpl-add': () => { S.templates.push({ id: 't-' + uid(), name: '새 업무 유형', dsl: '1단계\n리뷰 받기 (대기)\n제출' }); save(); renderModal(); },
   'tpl-del': el => { const t = S.templates[num(el)]; if (!confirm(`‘${t.name}’ 유형을 삭제할까요? (이미 등록된 사건은 영향 없음)`)) return; S.templates.splice(num(el), 1); save(); renderModal(); },
   'm-backup': () => openModal({ kind: 'backup' }),
+  'm-excel': () => openModal({ kind: 'excel' }),
+  'xl-download': downloadXlsx,
+  'xl-connect': async () => {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: '업무대시보드-사건정리.xlsx',
+        types: [{ description: '엑셀 파일', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }] });
+      XL.handle = h; XL.on = true; XL.state = ''; try { await idbSet('xlHandle', h); } catch (e) {}
+      await xlWrite();
+    } catch (e) { if (e.name !== 'AbortError') alert('파일을 정하지 못했어요: ' + e.message); }
+  },
+  'xl-resume': async () => {
+    if (!XL.handle) return;
+    try { if (await XL.handle.requestPermission({ mode: 'readwrite' }) === 'granted') { XL.on = true; await xlWrite(); } } catch (e) { alert(e.message); }
+  },
+  'xl-retry': () => { XL.on = true; xlWrite(); },
+  'xl-off': async () => {
+    if (!confirm('엑셀 자동 저장을 끌까요? (이미 저장된 엑셀 파일은 그대로 남아요)')) return;
+    try { await idbDel('xlHandle'); } catch (e) {}
+    XL.handle = null; XL.on = false; XL.state = ''; renderHeader(); renderModal();
+  },
   export: () => {
     S.lastBackup = today(); save();
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
@@ -787,6 +932,7 @@ const ACT = {
 };
 const CHG = {
   memo: el => { const c = getCase(el.dataset.id); c.memo = el.value.trim(); save(); renderMain(); },
+  note: el => { const c = getCase(el.dataset.id); c.note = el.value.trim(); save(); renderMain(); },
   'p-check': el => { S.plans[today()][num(el)].checked = el.checked; commit(); },
   cf: el => { const c = getCase(M.id); const f = el.dataset.f; c[f] = el.value.trim(); save(); renderMain(); },
   'paste-alltype': el => { if (el.value) document.querySelectorAll('.pType').forEach(s => s.value = el.value); },
@@ -825,6 +971,7 @@ let lastDay = today();
 setInterval(() => { if (today() !== lastDay) { lastDay = today(); renderMain(); } }, 60000);
 window.addEventListener('storage', e => { if (e.key === KEY) { S = load() || S; renderMain(); } });
 renderMain();
+xlInit();
 </script>
 </body>
 </html>
