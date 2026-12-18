@@ -59,6 +59,9 @@ ul.plain{list-style:none;margin:0;padding:0}
 .xlbox .bad{color:var(--red);font-weight:600}
 .infoline{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13.5px;margin-bottom:6px}
 .infoline .sp{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent);border-radius:16px;padding:2px 4px 2px 12px;font-weight:600;font-size:13px}
+.chip button{padding:0 6px;font-size:12px}
 .rev{font-size:12.5px;color:var(--muted);margin-right:4px;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:50;display:flex;gap:12px;align-items:center;background:var(--text);color:var(--bg);padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px}
 .toast[hidden]{display:none}
@@ -160,7 +163,7 @@ ol.stepper .cact{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
   <button class="primary" data-act="m-new">＋ 새 사건</button>
   <button data-act="m-paste">붙여넣기로 추가</button>
   <button data-act="m-evening">🌙 퇴근 정리</button>
-  <button data-act="m-tpl">업무 유형</button>
+  <button data-act="m-tpl">업무 유형·리뷰자</button>
   <button data-act="m-excel">📊 엑셀</button>
   <button data-act="m-backup">백업</button>
 </header>
@@ -285,7 +288,7 @@ function seed() {
       { id: 't-usun', name: '우선심사', dsl: USUN_DSL },
       { id: 't-etc', name: '기타 업무', dsl: '작업하기\n리뷰 받기 (대기)\n마무리' }
     ],
-    cases: [], plans: {}, lastBackup: null, tplVersion: TPL_VERSION
+    cases: [], plans: {}, reviewers: [], lastBackup: null, tplVersion: TPL_VERSION
   };
 }
 function migrate(d) {
@@ -305,6 +308,8 @@ function migrate(d) {
     }
     d.tplVersion = 3;
   }
+  if (!Array.isArray(d.reviewers)) // 리뷰자 목록: 기존 사건에 적힌 이름으로 시작
+    d.reviewers = [...new Set((d.cases || []).map(c => (c.title || '').trim()).filter(Boolean))];
   return d;
 }
 function load() { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
@@ -403,7 +408,20 @@ function stepBack(c) {
   if (s && s.choice) delete c.choices[s.key];
   log(c, `되돌림: ${s ? (s.choice ? '선택 다시 하기' : s.name) : ''}`); c.stepAt = today();
 }
+function addReviewer(name) {
+  name = (name || '').trim(); if (!name || name === '__new') return;
+  if (!Array.isArray(S.reviewers)) S.reviewers = [];
+  if (!S.reviewers.includes(name)) S.reviewers.push(name);
+}
+function reviewerSelect(attr, sel = '') {
+  const list = (S.reviewers || []).slice();
+  if (sel && !list.includes(sel)) list.push(sel);
+  return `<select ${attr} data-chg="rev-pick" data-prev="${esc(sel)}"><option value="">— 선택 안 함 —</option>`
+    + list.map(r => `<option value="${esc(r)}" ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')
+    + '<option value="__new">＋ 새 리뷰자 추가…</option></select>';
+}
 function newCase({ no, title, typeId, deadline, memo, note }) {
+  addReviewer(title);
   const t = S.templates.find(t => t.id === typeId) || S.templates[0];
   const c = { id: uid(), no: no || '', title: title || '', typeId: t.id, typeName: t.name, nodes: parseDSL(t.dsl),
     choices: {}, done: 0, stepAt: today(), deadline: deadline || '', memo: memo || '', note: note || '', log: [], status: 'active', created: today() };
@@ -592,7 +610,7 @@ function mEdit() {
   return head(`✎ 사건 정보 수정 — ${esc(noTxt(c))}`) + `<div class="mbody">
     <div class="grid">
       <label>관리번호<input id="eNo" value="${esc(c.no)}"></label>
-      <label>리뷰자<input id="eTitle" value="${esc(c.title)}" placeholder="선택"></label>
+      <label>리뷰자${reviewerSelect('id="eTitle"', c.title)}</label>
       <label>업무 유형<select id="eType">${opts}</select></label>
       <label>마감일<input type="date" id="eDl" value="${esc(c.deadline)}"></label>
     </div>
@@ -612,7 +630,7 @@ function mNew() {
   return head('새 사건') + `<div class="mbody">
     <div class="grid">
       <label>관리번호<input id="nNo" placeholder="예: P24-0123"></label>
-      <label>리뷰자<input id="nTitle" placeholder="선택"></label>
+      <label>리뷰자${reviewerSelect('id="nTitle"')}</label>
       <label>업무 유형<select id="nType">${typeOptions(S.templates[0]?.id)}</select></label>
       <label>마감일<input type="date" id="nDl"></label>
     </div>
@@ -634,7 +652,7 @@ function mPaste() {
     ${M.rows.map((r, i) => {
       const dup = nos.has(r.no.trim());
       return `<tr data-row="${i}"><td><input type="checkbox" class="pInc" ${dup ? '' : 'checked'}></td><td><input class="pNo" value="${esc(r.no)}">${dup ? '<div class="dup">이미 진행 중인 같은 관리번호가 있어요</div>' : ''}</td>
-      <td><input class="pTitle" value="${esc(r.title)}"></td>
+      <td>${reviewerSelect('class="pTitle"', r.title)}</td>
       <td><select class="pType">${typeOptions(S.templates[0]?.id)}</select></td><td><input type="date" class="pDl"></td></tr>`;
     }).join('')}</tbody></table></div>
     <div class="mfoot"><button data-act="paste-back">← 다시 붙여넣기</button><span class="sp"></span><button class="primary" data-act="paste-save">체크한 사건 추가</button></div></div>`;
@@ -693,7 +711,13 @@ function treeHtml(nodes) {
     : `<li>${esc(n.name)}${n.wait ? ' <span class="badge wait">대기</span>' : ''}</li>`).join('') + '</ol>';
 }
 function mTpl() {
-  return head('업무 유형 (단계 템플릿)') + `<div class="mbody">
+  const revs = S.reviewers || [];
+  return head('업무 유형·리뷰자') + `<div class="mbody">
+    <h4>리뷰자 목록 <span class="muted" style="font-weight:400">— 새 사건을 만들 때 고르는 이름들</span></h4>
+    <div class="chips">${revs.length ? revs.map((r, i) => `<span class="chip">${esc(r)}<button class="ghost" data-act="rev-del" data-i="${i}" title="목록에서 빼기">✕</button></span>`).join('') : '<span class="muted">아직 없어요.</span>'}</div>
+    <div class="addrow"><input id="revNew" placeholder="리뷰자 이름 추가 — Enter"><button class="sm" data-act="rev-add">추가</button></div>
+    <div class="help" style="margin-top:8px">목록에서 빼도 이미 등록된 사건의 리뷰자는 그대로 남아요.</div>
+    <h4>업무 유형 (단계 템플릿)</h4>
     <div class="help">한 줄에 한 단계씩 적어요. 끝에 <code>(대기)</code>를 붙이면 다른 사람 차례인 단계예요(리뷰, 회신 등) — ‘대기 중’ 칸에서 며칠째인지 세어줘요.<br>
     갈림길은 <code>? 질문</code>을 쓰고, 그 아래에 들여쓴 <code>[선택지]</code>와 다시 들여쓴 단계들을 적어요.<br>
     고쳐도 <b>이미 등록된 사건은 등록할 때의 단계를 유지</b>하고, 새로 만드는 사건부터 적용돼요.</div>
@@ -903,7 +927,7 @@ const ACT = {
     if (t && !confirm(`업무 유형을 ‘${t.name}’(으)로 바꾸면 진행 단계가 처음부터 다시 시작돼요. 바꿀까요?`)) return;
     snap(c);
     if (t) { c.typeId = t.id; c.typeName = t.name; c.nodes = parseDSL(t.dsl); c.choices = {}; c.done = 0; c.status = 'active'; c.doneAt = null; c.stepAt = today(); log(c, `업무 유형 변경 → ${t.name}`); }
-    c.no = no; c.title = $('#eTitle').value.trim(); c.deadline = $('#eDl').value;
+    c.no = no; c.title = $('#eTitle').value.trim(); addReviewer(c.title); c.deadline = $('#eDl').value;
     c.note = $('#eNote').value.trim(); c.memo = $('#eMemo').value.trim();
     const back = M.back;
     if (back) openModal({ kind: 'case', id: c.id }); else closeModal();
@@ -945,6 +969,8 @@ const ACT = {
     setTimeout(() => alert(`${fmtDate(d)} 할 일 ${S.plans[d].length}건을 저장했어요. 그날 아침 ‘오늘 할 일’에 나타나요.`), 50);
   },
   'm-tpl': () => openModal({ kind: 'tpl' }),
+  'rev-add': () => { const el = $('#revNew'); const v = el.value.trim(); if (!v) return; addReviewer(v); save(); renderModal(); setTimeout(() => $('#revNew')?.focus(), 0); },
+  'rev-del': el => { const r = S.reviewers[num(el)]; if (!confirm(`‘${r}’을(를) 리뷰자 목록에서 뺄까요?`)) return; S.reviewers.splice(num(el), 1); save(); renderModal(); },
   'tpl-add': () => { S.templates.push({ id: 't-' + uid(), name: '새 업무 유형', dsl: '1단계\n리뷰 받기 (대기)\n제출' }); save(); renderModal(); },
   'tpl-del': el => { const t = S.templates[num(el)]; if (!confirm(`‘${t.name}’ 유형을 삭제할까요? (이미 등록된 사건은 영향 없음)`)) return; S.templates.splice(num(el), 1); save(); renderModal(); },
   'm-backup': () => openModal({ kind: 'backup' }),
@@ -982,6 +1008,16 @@ const CHG = {
   note: el => { const c = getCase(el.dataset.id); c.note = el.value.trim(); save(); renderMain(); },
   'p-check': el => { S.plans[today()][num(el)].checked = el.checked; commit(); },
   cf: el => { const c = getCase(M.id); const f = el.dataset.f; c[f] = el.value.trim(); save(); renderMain(); },
+  'rev-pick': el => {
+    if (el.value !== '__new') { el.dataset.prev = el.value; return; }
+    const name = (prompt('새 리뷰자 이름을 입력하세요') || '').trim();
+    if (!name || name === '__new') { el.value = el.dataset.prev || ''; return; }
+    addReviewer(name); save();
+    document.querySelectorAll('select[data-chg="rev-pick"]').forEach(sl => {
+      if (![...sl.options].some(o => o.value === name)) sl.insertBefore(new Option(name, name), sl.querySelector('option[value="__new"]'));
+    });
+    el.value = name; el.dataset.prev = name;
+  },
   'paste-alltype': el => { if (el.value) document.querySelectorAll('.pType').forEach(s => s.value = el.value); },
   'ev-date': el => { if (!el.value) return; M.date = el.value; renderModal(); }
 };
@@ -997,6 +1033,7 @@ document.addEventListener('keydown', e => {
   const id = e.target.id;
   if (id === 'todayText') addTodayText();
   else if (id === 'evText') ACT['ev-addtext']();
+  else if (id === 'revNew') ACT['rev-add']();
   else if (id === 'logText') { const b = document.querySelector('[data-act="log-add"]'); if (b) ACT['log-add'](b); }
 });
 ['#fSearch', '#fType', '#fState'].forEach(s => $(s).addEventListener('input', renderBoard));
