@@ -730,7 +730,7 @@ function loadXlsx() {
   });
   return XLSXP;
 }
-const XL_CASE_COLS = ['관리번호', '리뷰자', '업무 유형', '코멘트 제공여부', '상태', '현재 단계', '진행', '마감일', '종료일', '특이사항', '메모', '진행 내역'];
+const XL_CASE_COLS = ['관리번호', '리뷰자', '업무 유형', '코멘트 제공여부', '상태', '현재 단계', '진행', '마감일', '종료일', '특이사항', '메모'];
 // 청구항 검토 요청 갈림길에서 '요청함'을 고른 사건 → 'O'
 function commentGiven(c) {
   let r = '';
@@ -745,7 +745,6 @@ function commentGiven(c) {
   })(c.nodes || [], '');
   return r;
 }
-const XL_LOG_COLS = ['날짜', '관리번호', '리뷰자', '업무 유형', '내용'];
 function buildWorkbook() {
   const order = S.cases.slice().sort((a, b) => {
     if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
@@ -759,21 +758,14 @@ function buildWorkbook() {
       '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '코멘트 제공여부': commentGiven(c), '상태': st,
       '현재 단계': c.status === 'done' ? '—' : x.cur ? (x.cur.decision || x.cur.name) : '',
       '진행': progText(c, x), '마감일': c.deadline || '', '종료일': c.doneAt || '',
-      '특이사항': c.note || '', '메모': c.memo || '',
-      '진행 내역': (c.log || []).map(l => `${l.d} ${l.t}`).join('\n')
+      '특이사항': c.note || '', '메모': c.memo || ''
     };
   });
-  const logs = [];
-  S.cases.forEach(c => (c.log || []).forEach(l => logs.push({ '날짜': l.d, '관리번호': c.no, '리뷰자': c.title, '업무 유형': c.typeName, '내용': l.t })));
-  logs.sort((a, b) => a['날짜'] < b['날짜'] ? -1 : a['날짜'] > b['날짜'] ? 1 : 0);
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.json_to_sheet(rows, { header: XL_CASE_COLS });
-  ws1['!cols'] = [14, 10, 16, 12, 9, 24, 7, 11, 11, 36, 30, 50].map(w => ({ wch: w }));
+  ws1['!cols'] = [14, 10, 16, 12, 9, 24, 7, 11, 11, 36, 30].map(w => ({ wch: w }));
   ws1['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(rows.length, 1), c: XL_CASE_COLS.length - 1 } }) };
-  const ws2 = XLSX.utils.json_to_sheet(logs, { header: XL_LOG_COLS });
-  ws2['!cols'] = [11, 14, 10, 16, 50].map(w => ({ wch: w }));
   XLSX.utils.book_append_sheet(wb, ws1, '사건 목록');
-  XLSX.utils.book_append_sheet(wb, ws2, '진행 기록');
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }
 const xlSupported = () => typeof window.showSaveFilePicker === 'function';
@@ -837,8 +829,7 @@ function mExcel() {
       <button data-act="xl-connect">다른 파일로 바꾸기</button> <button class="danger" data-act="xl-off">자동 저장 끄기</button>`;
   }
   return head('📊 엑셀 정리') + `<div class="mbody">
-    <div class="help">시트 2개로 정리돼요.<br><b>사건 목록</b>: 관리번호·리뷰자·업무 유형·코멘트 제공여부(청구항 검토 요청이 있었으면 O)·상태·현재 단계·마감일·종료일·특이사항·메모·진행 내역 (진행 중 → 종료 순)<br>
-    <b>진행 기록</b>: 날짜별로 어떤 사건의 어떤 단계를 했는지<br>사건 정보는 이 컴퓨터 안에서만 엑셀로 만들어져요. 인터넷에서는 엑셀을 만드는 도구만 받아와요.</div>
+    <div class="help"><b>사건 목록</b> 시트 하나로 정리돼요: 관리번호·리뷰자·업무 유형·코멘트 제공여부(청구항 검토 요청이 있었으면 O)·상태·현재 단계·진행·마감일·종료일·특이사항·메모 (진행 중 → 종료 순)<br>사건 정보는 이 컴퓨터 안에서만 엑셀로 만들어져요. 인터넷에서는 엑셀을 만드는 도구만 받아와요.</div>
     <button data-act="xl-download">⬇ 엑셀 파일 받기 (지금 내용으로 한 번)</button>
     <div class="xlbox"><h4 style="margin-top:0">자동 저장</h4>${auto}</div></div>`;
 }
